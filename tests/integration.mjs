@@ -195,8 +195,11 @@ async function desktopAction(action) {
  assert.ok(!output.includes('"event":"error"'),output);
  return output.split('\n').filter(Boolean).map(line=>JSON.parse(line));
 }
-let desktopEvents=await desktopAction({action:'pasteClipboard',textOnly:true,primary:true});
-assert.equal(desktopEvents.find(e=>e.event==='clipboardText').text,'PRIMARY_TEXT_FIXTURE');
+let desktopEvents=await desktopAction({action:'pasteClipboard',textOnly:true,primary:true,pasteRequestId:42});
+assert.deepEqual(desktopEvents.find(e=>e.event==='clipboardText'), {
+  event:'clipboardText', pasteRequestId:42, text:'PRIMARY_TEXT_FIXTURE',
+});
+assert.equal(desktopEvents.find(e=>e.event==='state' && e.state==='Ready').pasteRequestId,42);
 desktopEvents=await desktopAction({action:'pasteClipboard',textOnly:true});
 assert.equal(desktopEvents.find(e=>e.event==='clipboardText').text,'CLIPBOARD_TEXT_FIXTURE');
 desktopEvents=await desktopAction({action:'attachFiles'});

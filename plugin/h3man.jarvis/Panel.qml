@@ -20,6 +20,8 @@ Ui.Panel {
   property var setup: ({})
   property bool setupLoaded: false
   property int tab: 0
+  onTabChanged: clipboardPaste.cancel()
+  onOpenedChanged: if (!opened) clipboardPaste.cancel()
   property bool qrTailscale: false
   property bool qrLan: false
   property string qrImage: ""
@@ -78,6 +80,8 @@ Ui.Panel {
     width: Math.max(200, panelContent.width - Style.space(16))
     height: Math.min(panelContent.height - Style.space(16), Style.space(520))
     modal: true
+    onAboutToHide: clipboardPaste.cancel()
+    onAboutToShow: clipboardPaste.cancel()
     padding: Style.space(16)
     background: Rectangle { color: OmarchyCommons.Color.background; border.color: OmarchyCommons.Color.accent; radius: Style.cornerRadius }
     contentItem: Controls.ScrollView {
@@ -213,16 +217,17 @@ Ui.Panel {
     root.loadQr()
   }
   function command(payload) {
-    if (!desktop.running) { root.pasteTarget = null; root.savingPersonality = false; root.notice = "Assistant is reconnecting. Try again."; desktop.running = true; return }
+    if (payload.action === "stop") clipboardPaste.cancel()
+    if (!desktop.running) { clipboardPaste.cancel(); root.savingPersonality = false; root.notice = "Assistant is reconnecting. Try again."; desktop.running = true; return }
     desktop.write(JSON.stringify(payload) + "\n")
   }
-  property var pasteTarget: null
-  property int pasteLimit: 0
+  ClipboardPaste { id: clipboardPaste }
   function pasteInto(field, limit, primary) {
-    if (!root.running || root.working || root.remoteBusy || root.pasteTarget) return
-    root.pasteTarget = field
-    root.pasteLimit = limit
-    root.command({action:"pasteClipboard", primary:primary, textOnly:field !== input})
+    if (!root.running || root.working || root.remoteBusy || clipboardPaste.target) return
+    // PRIMARY also works when middle-clicking an editor that lacks focus.
+    if (primary) field.forceActiveFocus()
+    var requestId = clipboardPaste.begin(field, limit)
+    if (requestId) root.command({action:"pasteClipboard", primary:primary, textOnly:field !== input, pasteRequestId:requestId})
   }
   function send() {
     var text = input.text.trim()
@@ -238,18 +243,10 @@ Ui.Panel {
   }
   function handleEvent(data) {
     if (data.event === "attachments") {
-      root.pasteTarget = null
+      clipboardPaste.cancel()
       root.attachments = data.files || []
     } else if (data.event === "clipboardText") {
-      var field = root.pasteTarget || input
-      var limit = root.pasteTarget ? root.pasteLimit : (root.status.limits ? root.status.limits.maxTextChars : 4000)
-      root.pasteTarget = null
-      if (field !== input && !personalityEditor.opened) return
-      var start = field.selectionStart
-      var end = field.selectionEnd
-      var text = String(data.text || "").slice(0, Math.max(0, limit - field.text.length + end - start))
-      field.remove(start, end)
-      field.insert(start, text)
+      clipboardPaste.apply(data.pasteRequestId, data.text)
     } else if (data.event === "ready") {
       root.command({ action: "readAloud", enabled: root.readAloud })
       root.command({ action: "history" })
@@ -272,6 +269,7 @@ Ui.Panel {
       root.savingPersonality = false
       if (data.saved) { personalityEditor.close(); root.notice = "Personality saved" }
       else {
+        clipboardPaste.cancel()
         personalityEditor.revision = data.profile.revision
         assistantNameField.text = data.profile.assistantName || "JARVIS"
         personalityField.text = data.profile.personality || ""
@@ -288,7 +286,7 @@ Ui.Panel {
       if (snapshot.agent && snapshot.agent.modelSelectable) { snapshot.agent.model = selected; root.status = snapshot }
     } else if (data.event === "state") {
       root.assistantState = data.state || "Ready"
-      if (root.assistantState === "Ready") root.pasteTarget = null
+      if (root.assistantState === "Ready" && (!data.pasteRequestId || data.pasteRequestId === clipboardPaste.requestId)) clipboardPaste.cancel()
       if (root.assistantState === "Thinking" || root.assistantState === "Listening" || root.assistantState === "Transcribing") root.lastOutcome = ""
       if (!root.working) root.command({ action: "history" })
     } else if (data.event === "heard") {
@@ -303,7 +301,8 @@ Ui.Panel {
       root.assistantState = "Finishing"
       root.streamText = (data.text || root.streamText).slice(0, 256 * 1024)
     } else if (data.event === "error") {
-      root.pasteTarget = null
+      if (data.pasteRequestId && data.pasteRequestId !== clipboardPaste.requestId) return
+      clipboardPaste.cancel()
       root.savingPersonality = false
       root.modelBusy = ""
       root.notice = data.error || "Assistant failed"
@@ -357,7 +356,7 @@ Ui.Panel {
     stdout: SplitParser { onRead: function(line) { try { root.handleEvent(JSON.parse(line)) } catch(e) { root.notice = "Invalid assistant response" } } }
     onExited: function(code) {
       root.savingPersonality = false
-      root.pasteTarget = null
+      clipboardPaste.cancel()
       root.assistantState = "Ready"
       if (code !== 0) root.lastOutcome = "Failed"
       if (code !== 0) root.notice = "Assistant disconnected: restart the bridge"

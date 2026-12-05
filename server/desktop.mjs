@@ -53,11 +53,11 @@ async function chooseAttachments() {
     finally { if (fd !== undefined) fs.closeSync(fd); }
   }
 }
-async function pasteClipboard(options) {
+async function pasteClipboard(options, reply) {
   try {
     const data = await readClipboard(exec, options);
     if (data.bytes) return uploadAttachment(data.name, data.bytes);
-    emit('clipboardText', {text:data.text.slice(0,Math.max(config.maxTextChars, 8000))});
+    emit('clipboardText', {...reply, text:data.text.slice(0,Math.max(config.maxTextChars, 8000))});
   } catch { throw new Error('Cannot paste clipboard: transfer failed, exceeded its size limit or timed out.'); }
 }
 const requests = new Set();
@@ -141,11 +141,14 @@ async function chat(text, run) {
   if (failure) throw new Error(failure);
   if (run === generation) { await snapshot(); await speak(reply, run); }
 }
-async function perform(fn) {
-  if (operation || recording) return;
+async function perform(fn, reply = {}) {
+  if (operation || recording) {
+    if (reply.pasteRequestId) emit('error', {...reply, error:'Assistant is busy. Try pasting again.'});
+    return;
+  }
   operation = true; const run = ++generation;
-  try { await fn(run); } catch (error) { if (run === generation) emit('error', { error: error.message }); }
-  finally { if (run === generation) { operation = false; emit('state', { state: 'Ready' }); } }
+  try { await fn(run); } catch (error) { if (run === generation) emit('error', { ...reply, error: error.message }); }
+  finally { if (run === generation) { operation = false; emit('state', { ...reply, state: 'Ready' }); } }
 }
 async function finishRecording() {
   if (!recording) return;
@@ -167,7 +170,12 @@ async function finishRecording() {
 }
 async function dispatch(data) {
   if (data.action === 'attachFiles') return perform(async () => { emit('state', {state:'Choosing files'}); await chooseAttachments(); });
-  if (data.action === 'pasteClipboard') return perform(async () => { await pasteClipboard({imageOnly:data.imageOnly === true, textOnly:data.textOnly === true, primary:data.primary === true}); });
+  if (data.action === 'pasteClipboard') {
+    const reply = Number.isSafeInteger(data.pasteRequestId) && data.pasteRequestId > 0
+      ? {pasteRequestId:data.pasteRequestId} : {};
+    const options = {imageOnly:data.imageOnly === true, textOnly:data.textOnly === true, primary:data.primary === true};
+    return perform(() => pasteClipboard(options, reply), reply);
+  }
   if (data.action === 'removeAttachment') return perform(async () => {
     if (!pendingAttachments.some(f => f.id === data.id)) return;
     await request('attachments/remove', JSON.stringify({id:data.id}));
