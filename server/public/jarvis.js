@@ -143,6 +143,7 @@
   var statusTimer = 0;
   var errorTimer = 0;
   var bootDone = false;
+  var taskStatus = 'idle';
   var pillOverride = '';
   var pillOverrideTimer = 0;
   var reactor = null;
@@ -175,6 +176,10 @@
     if (pillOverride) return pillOverride;
     if (online === false) return 'OFFLINE';
     if (online === null && (state === S.BOOT || state === S.IDLE)) return 'LINKING';
+    if (state === S.IDLE || state === S.THINKING || state === S.SPEAKING) {
+      var taskLabels = {running:'RUNNING', waiting_for_approval:'WAITING FOR APPROVAL', completed:'COMPLETED', cancelled:'CANCELLED', failed:'FAILED'};
+      if (taskLabels[taskStatus]) return taskLabels[taskStatus];
+    }
     switch (state) {
       case S.BOOT: return 'BOOT';
       case S.LISTENING: return 'LISTENING';
@@ -696,6 +701,7 @@
       var data = await res.json();
       if (!data || typeof data !== 'object') throw new Error('BAD STATUS');
 
+      taskStatus = data.taskStatus || 'idle';
       online = true;
       var label = (data.agent && (data.agent.label || data.agent.id)) || 'CODEX';
       setAgent(label);
@@ -724,7 +730,7 @@
       if (el.pttHint) el.pttHint.textContent = voiceInputReady ? 'Tap to record · hold to talk' : 'VOICE SETUP NEEDED · USE TEXT';
 
       renderPill();
-      statusTimer = setTimeout(loadStatus, 15000);
+      statusTimer = setTimeout(loadStatus, 3000);
     } catch (err) {
       online = false;
       bootAgentLine(false);
@@ -2064,6 +2070,9 @@
   /* ------------------------------------------------------------------ */
 
   function createReactor(canvas, getLevel) {
+    if (window.createJarvisCore) {
+      try { return window.createJarvisCore(canvas, getLevel, apiFetch); } catch (_) { /* Keep the 2D renderer on devices without WebGL. */ }
+    }
     var ctx = canvas.getContext('2d');
     if (!ctx) return { setMode: function () {}, setReduced: function () {} };
 

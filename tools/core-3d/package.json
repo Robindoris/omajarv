@@ -1,0 +1,15 @@
+{
+  "name": "jarvis-core-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test-motion.mjs",
+    "build": "esbuild core.js --bundle --minify --format=iife --outfile=../../server/public/core-view.js"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

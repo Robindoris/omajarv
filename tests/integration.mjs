@@ -131,7 +131,17 @@ assert.equal((await api('/api/personality',{...profile,personality:''})).status,
 assert.equal((await api('/api/personality',{...profile,revision:0})).status,409);
 await api('/api/session/reset',{});
 assert.deepEqual(JSON.parse((await api('/api/history')).text).messages,[]);
+for (const text of ['Can you hear me?', 'Try now.', 'Are you there?']) {
+ const check = await api('/api/chat', {text});
+ assert.equal(check.status, 200);
+ assert.match(check.text, /"voiceCheck":true/);
+ assert.equal(fs.existsSync(path.join(home,'agent-prompt')), false);
+ assert.equal(JSON.parse((await api('/api/status')).text).taskStatus, 'idle');
+}
 const reply=await api('/api/chat',{text:'hello'});
+assert.equal(JSON.parse((await api('/api/status')).text).taskStatus, 'completed');
+assert.equal(JSON.parse((await api('/api/history')).text).taskStatus, 'completed');
+
 assert.match(reply.text,/Hello from the test agent/);
 assert.match(fs.readFileSync(path.join(home,'agent-prompt'),'utf8'),/Your name is Nova/);
 assert.match(fs.readFileSync(path.join(home,'agent-prompt'),'utf8'),/Alex/);

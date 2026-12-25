@@ -1,0 +1,23 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {build} from 'esbuild';
+import {load} from 'cheerio';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+const target=process.argv[2];
+const registry=JSON.parse(fs.readFileSync(new URL('./button-registry.json',import.meta.url)));
+fs.writeFileSync(new URL('./button.tsx',import.meta.url), registry.files[0].content.replace('"@/lib/utils"','"./utils"'));
+fs.writeFileSync(new URL('./utils.ts',import.meta.url),'import { clsx } from "clsx"; import { twMerge } from "tailwind-merge"; export function cn(...inputs: any[]) {return twMerge(clsx(inputs))}');
+await build({entryPoints:[new URL('./button.tsx',import.meta.url).pathname],outfile:new URL('./button.mjs',import.meta.url).pathname,bundle:true,platform:'node',format:'esm',packages:'external'});
+const {Button}=await import('./button.mjs?'+Date.now());
+const file=path.join(target,'index.html');const $=load(fs.readFileSync(file,'utf8'));
+$('button').each((_,e)=>{
+ if(e.attribs.id==='ptt') return;
+ const props={...e.attribs};props.className=props.class;delete props.class;
+ for(const a of ['hidden','disabled']) if(a in props) props[a]=true;
+ const primary=['sendBtn','personalitySave','sudoSubmit'].includes(props.id);
+ const variant=primary?'default':props.id==='stopBtn'?'destructive':'outline';
+ $(e).replaceWith(renderToStaticMarkup(React.createElement(Button,{...props,variant,'data-ui':'shadcn',dangerouslySetInnerHTML:{__html:$(e).html()}})));
+});
+if(!$('link[href^="mobile-ui.css"]').length) $('head').append('<link rel="stylesheet" href="mobile-ui.css?v=1">');
+fs.writeFileSync(file,$.html());

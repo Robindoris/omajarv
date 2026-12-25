@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { discoverModels, whisperPath, piperPath } from '../server/lib/models.mjs';
-import { configureModels, downloadVerified } from '../server/setup.mjs';
+import { selectAustralianVoice, configureModels, downloadVerified } from '../server/setup.mjs';
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-onboarding-'));
 const config = () => ({ stt: { model: 'base.en', modelPath: path.join(home,'missing.bin') }, tts: { voice:'test',modelPath:path.join(home,'missing.onnx') } });
 try {
@@ -20,6 +20,18 @@ try {
  const reused=await configureModels(config(),async()=>answers.shift(),{discover:()=>found,download:async()=>{networkCalls++;}});
  assert.equal(reused.stt.modelPath,whisper);assert.equal(reused.tts.modelPath,voice);assert.equal(networkCalls,0);
  assert.equal(whisperPath(reused),whisper);assert.equal(piperPath(reused),voice);
+ const original=config();
+ const australian=await selectAustralianVoice(original,voice,async(text,candidate)=>{
+   assert.equal(text,'Hello from Piper.');
+   assert.equal(piperPath(candidate),voice);
+   assert.equal(candidate.tts.voice,'oe-custom-english-au-medium');
+ });
+ assert.equal(australian.tts.modelPath,voice);
+ await assert.rejects(selectAustralianVoice(original,voice,async()=>{throw Error('Piper failed');}),/Piper failed/);
+ assert.deepEqual(original,config());
+ fs.unlinkSync(voice+'.json');
+ await assert.rejects(selectAustralianVoice(original,voice),/companion/);
+ fs.writeFileSync(voice+'.json','{}');
  const skipped=await configureModels(config(),async()=>'',{discover:()=>({whisper:[],piper:[]}),download:async()=>{throw Error('Unexpected download');}});
  assert.equal(skipped.stt.modelPath,config().stt.modelPath);
  const declined=['d','n','s'];

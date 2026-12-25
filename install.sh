@@ -54,6 +54,19 @@ say() { printf '\n\033[1;36m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m  !\033[0m %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+ARCH=$(uname -m)
+case "$ARCH" in
+  x86_64|aarch64) ;;
+  *)
+    warn "Unsupported architecture: $ARCH."
+    warn "Omajarv is developed for x86_64 and aarch64; the installer will continue,"
+    warn "but voice model binaries and AUR packages may be unavailable."
+    ;;
+esac
+if [[ $ARCH == aarch64 ]]; then
+  echo "  aarch64 detected: whisper-cpp may need a source build; the installer adapts automatically."
+fi
+
 need_sudo() {
   if ! sudo -n true 2>/dev/null; then
     echo "  sudo password needed for package installation."
@@ -101,6 +114,19 @@ fi
 
 mkdir -p "$STATE_DIR" "$CONFIG_DIR" "$DATA_DIR" "$WHISPER_DIR" "$PIPER_DIR" "$BIN_DIR" "$UNIT_DIR"
 
+# Core runtime check before anything else touches the system.
+missing_core=()
+have node || missing_core+=(node)
+have jq || missing_core+=(jq)
+if ((${#missing_core[@]})); then
+  if $do_packages; then
+    echo "  Will install missing core tools: ${missing_core[*]}"
+  else
+    warn "Missing core tools (${missing_core[*]}) - the bridge cannot run without them."
+    warn "Install them with: sudo pacman -S --needed ${missing_core[*]}"
+  fi
+fi
+
 # ------------------------------------------------------------ shared skill
 
 if $do_agent_skill; then
@@ -116,7 +142,17 @@ if $do_packages; then
   read -r -p "Install missing packages using pacman/AUR? [y/N]: " package_consent
   if [[ ! $package_consent =~ ^[Yy]([Ee][Ss])?$ ]]; then echo "Package installation skipped; rerun with --no-packages."; exit 1; fi
   need_sudo
-  PKGS=(whisper-cpp ffmpeg qrencode jq curl pipewire util-linux)
+  PKGS=(ffmpeg qrencode jq curl pipewire util-linux)
+  # ARM repositories may not ship whisper-cpp. Also accept a local build or
+  # another package providing the executables used by the bridge.
+  if have whisper-cli || have whisper-server || have whisper-cpp; then
+    echo "  whisper already present"
+  elif pacman -Si whisper-cpp &>/dev/null; then
+    PKGS+=(whisper-cpp)
+  else
+    warn "whisper-cpp is unavailable in your configured repositories ($(uname -m))."
+    warn "Install whisper-cli or whisper-server from upstream whisper.cpp to enable transcription; continuing setup."
+  fi
   MISSING=()
   for pkg in "${PKGS[@]}"; do
     pacman -Qq "$pkg" &>/dev/null || MISSING+=("$pkg")
@@ -136,7 +172,7 @@ if $do_packages; then
       warn "yay not found - install piper yourself: yay -S piper-tts"
     fi
   else
-    echo "  piper already present ($(command -v piper))"
+    echo "  piper already present ($(command -v piper || command -v piper-tts))"
   fi
 else
   say "Skipping package installation"

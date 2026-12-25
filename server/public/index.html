@@ -1,6 +1,4 @@
-<!doctype html>
-<html lang="en">
-<head>
+<!DOCTYPE html><html lang="en"><head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#04070a">
@@ -14,7 +12,7 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="jarvis.css?v=voice-ticker-3">
   <link rel="stylesheet" href="/theme.css">
-</head>
+<link rel="stylesheet" href="mobile-ui.css?v=1"></head>
 <body data-state="boot" data-view="chat">
   <div class="backdrop" aria-hidden="true">
     <canvas id="dust"></canvas>
@@ -28,10 +26,10 @@
     <header class="hud">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="1" opacity=".55"/>
-          <circle cx="12" cy="12" r="5.4" stroke="currentColor" stroke-width="1" opacity=".8"/>
-          <circle cx="12" cy="12" r="2" fill="currentColor"/>
-          <path d="M12 1.4v3M12 19.6v3M1.4 12h3M19.6 12h3" stroke="currentColor" stroke-width="1"/>
+          <circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="1" opacity=".55"></circle>
+          <circle cx="12" cy="12" r="5.4" stroke="currentColor" stroke-width="1" opacity=".8"></circle>
+          <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+          <path d="M12 1.4v3M12 19.6v3M1.4 12h3M19.6 12h3" stroke="currentColor" stroke-width="1"></path>
         </svg>
         <span class="wordmark">Omajarv</span>
       </div>
@@ -47,19 +45,19 @@
       </div>
     </header>
 
-    <nav class="view-switch" aria-label="Interface view"><button id="chatView" type="button" aria-pressed="true">Conversation</button><button id="voiceView" type="button" aria-pressed="false">Voice</button><button id="personalityBtn" type="button">Personality</button></nav>
+    <nav class="view-switch" aria-label="Interface view"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="chatView" type="button" aria-pressed="true" data-ui="shadcn">Conversation</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="voiceView" type="button" aria-pressed="false" data-ui="shadcn">Voice</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="personalityBtn" type="button" data-ui="shadcn">Personality</button></nav>
     <dialog id="personalityDialog" aria-labelledby="personalityTitle">
       <form id="personalityForm">
         <h2 id="personalityTitle">Personality</h2>
         <label for="assistantNameInput">Assistant name</label>
-        <input id="assistantNameInput" maxlength="80" required autocomplete="off">
+        <input id="assistantNameInput" maxlength="80" required="" autocomplete="off">
         <label for="personalityInput">Personality prompt</label>
-        <textarea id="personalityInput" maxlength="8000" rows="7" required></textarea>
+        <textarea id="personalityInput" maxlength="8000" rows="7" required=""></textarea>
         <label for="userNameInput">Your name</label>
-        <input id="userNameInput" maxlength="80" required autocomplete="off">
+        <input id="userNameInput" maxlength="80" required="" autocomplete="off">
         <p>Applies to desktop and phone on your next request.</p>
         <p id="personalityError" role="status"></p>
-        <div class="personality-actions"><button id="personalityCopy" type="button">Copy</button><button id="personalityCancel" type="button">Cancel</button><button id="personalitySave" type="submit">Save</button></div>
+        <div class="personality-actions"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="personalityCopy" type="button" data-ui="shadcn">Copy</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="personalityCancel" type="button" data-ui="shadcn">Cancel</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 bg-primary text-primary-foreground shadow hover:bg-primary/90 h-9 px-4 py-2" id="personalitySave" type="submit" data-ui="shadcn">Save</button></div>
       </form>
     </dialog>
     <dialog id="sudoDialog" aria-labelledby="sudoTitle">
@@ -69,10 +67,10 @@
         <pre id="sudoCommand"></pre>
         <p id="sudoDirectory"></p>
         <label id="sudoPasswordLabel" for="sudoPassword">Computer password</label>
-        <input id="sudoPassword" type="password" required maxlength="128" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <input id="sudoPassword" type="password" required="" maxlength="128" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         <p>Encrypted for the local sudo helper. Used for this request only.</p>
         <p id="sudoError" role="status"></p>
-        <div class="personality-actions"><button id="sudoCancel" type="button">Cancel</button><button id="sudoSubmit" type="submit">Authorize once</button></div>
+        <div class="personality-actions"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="sudoCancel" type="button" data-ui="shadcn">Cancel</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 bg-primary text-primary-foreground shadow hover:bg-primary/90 h-9 px-4 py-2" id="sudoSubmit" type="submit" data-ui="shadcn">Authorize once</button></div>
       </form>
     </dialog>
     <main class="stage">
@@ -95,7 +93,7 @@
           <span>CONVERSATION</span>
           <span class="transcript-hint" id="transcriptHint">STANDBY</span>
         </div>
-        <button class="latest-btn" id="latestBtn" type="button" hidden>Jump to latest ↓</button>
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2 latest-btn" id="latestBtn" type="button" hidden="" data-ui="shadcn">Jump to latest ↓</button>
         <div class="transcript" id="transcript" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></div>
       </section>
       <div class="voice-ticker" id="voiceTicker" role="log" aria-live="polite" aria-relevant="additions text">
@@ -103,52 +101,46 @@
         <span class="ticker-text" id="tickerText"></span>
       </div>
       <div class="attachment-tools" role="group" aria-label="Attachments">
-        <button id="attachBtn" type="button" aria-label="Attach files" aria-describedby="attachmentHint" data-tooltip="Attach files">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 6.5-6.5a3.5 3.5 0 0 1 5 5L10 20a5 5 0 0 1-7-7l9-9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.5 14 8-8a1.5 1.5 0 0 1 2 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="attachBtn" type="button" aria-label="Attach files" aria-describedby="attachmentHint" data-tooltip="Attach files" data-ui="shadcn">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 6.5-6.5a3.5 3.5 0 0 1 5 5L10 20a5 5 0 0 1-7-7l9-9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="m6.5 14 8-8a1.5 1.5 0 0 1 2 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>
         </button>
-        <button id="pasteImageBtn" type="button" aria-label="Paste image" aria-describedby="attachmentHint" data-tooltip="Paste image">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M9 5V3h6v2M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.5" cy="9.5" r="1.5" fill="currentColor"/></svg>
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="pasteImageBtn" type="button" aria-label="Paste image" aria-describedby="attachmentHint" data-tooltip="Paste image" data-ui="shadcn">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2.5" stroke="currentColor" stroke-width="1.6"></rect><path d="M9 5V3h6v2M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="15.5" cy="9.5" r="1.5" fill="currentColor"></circle></svg>
         </button>
-        <input id="fileInput" type="file" multiple hidden>
+        <input id="fileInput" type="file" multiple="" hidden="">
         <span class="sr-only" id="attachmentHint">Shared with your selected agent · 4 files · 10 MB each</span>
       </div>
     </main>
 
     <footer class="controls">
       <div class="ptt-row">
-        <button class="icon-btn" id="stopBtn" type="button" aria-label="Stop speaking and cancel the current response" title="Stop / cancel">
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90 h-9 px-4 py-2 icon-btn" id="stopBtn" type="button" aria-label="Stop speaking and cancel the current response" title="Stop / cancel" data-ui="shadcn">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
-            <path d="m16 9 5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            <path d="m16 9 5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
           </svg>
         </button>
 
         <button class="ptt" id="ptt" type="button" aria-label="Push to talk. Press and hold to record." aria-pressed="false" aria-describedby="pttHint">
           <span class="ptt-rings" aria-hidden="true"></span>
           <svg class="ptt-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.5"></rect>
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
           </svg>
           <span class="ptt-label" id="pttLabel">HOLD TO TALK</span>
           <span class="ptt-timer" id="pttTimer">00:00</span>
         </button>
 
-        <button class="icon-btn" id="resetBtn" type="button" aria-label="Start a new session and clear the transcript" title="New session">
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2 icon-btn" id="resetBtn" type="button" aria-label="Start a new session and clear the transcript" title="New session" data-ui="shadcn">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M20 12a8 8 0 1 1-2.34-5.66" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-            <path d="M20 4v5h-5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M20 12a8 8 0 1 1-2.34-5.66" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            <path d="M20 4v5h-5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path>
           </svg>
         </button>
       </div>
 
       <div class="hint-row">
-        <button class="type-toggle" id="typeToggle" type="button" aria-expanded="false" aria-controls="composer">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="2.5" y="5" width="19" height="13" rx="2" stroke="currentColor" stroke-width="1.3"/>
-            <path d="M6 9h7M6 12h4M6 15h5M16 9h2M16 12h2M16 15h2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-          </svg>
-          TYPE INSTEAD
-        </button>
+        
         <span class="ptt-hint" id="pttHint">Tap to record · hold to talk</span>
       </div>
 
@@ -156,14 +148,14 @@
       <form class="composer" id="composer" autocomplete="off">
         <label class="sr-only" for="textInput">Type a message for JARVIS</label>
         <input id="textInput" type="text" inputmode="text" enterkeyhint="send" placeholder="Message JARVIS…" maxlength="4000" autocomplete="off" spellcheck="false">
-        <button class="send-btn" id="sendBtn" type="submit" aria-label="Send typed message">
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 bg-primary text-primary-foreground shadow hover:bg-primary/90 h-9 px-4 py-2 send-btn" id="sendBtn" type="submit" aria-label="Send typed message" data-ui="shadcn">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M4 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
           </svg>
         </button>
-        <button class="composer-close" id="composerClose" type="button" aria-label="Close text input">
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2 composer-close" id="composerClose" type="button" aria-label="Close text input" data-ui="shadcn">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
           </svg>
         </button>
       </form>
@@ -171,6 +163,8 @@
   </div>
 
   <noscript><div class="noscript">Omajarv requires JavaScript.</div></noscript>
-  <script src="jarvis.js?v=voice-ticker-2"></script>
-</body>
-</html>
+  <script src="core-view.js?v=4"></script>
+  <script src="jarvis.js?v=core3d-1"></script>
+
+
+</body></html>

@@ -1,0 +1,42 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+@source "./button.tsx";
+@theme inline {
+ --color-background: var(--bg);
+ --color-foreground: var(--text);
+ --color-primary: var(--core);
+ --color-primary-foreground: var(--bg);
+ --color-secondary: var(--panel);
+ --color-secondary-foreground: var(--text);
+ --color-accent: var(--panel);
+ --color-accent-foreground: var(--text);
+ --color-destructive: var(--red);
+ --color-destructive-foreground: var(--bg);
+ --color-input: var(--line-strong);
+ --color-ring: var(--core);
+ --radius-md: .75rem;
+}
+button[data-ui="shadcn"] { min-height:44px; height:auto; border-radius:.75rem; font:500 .875rem/1.3 system-ui,sans-serif; padding:10px 14px; letter-spacing:normal; text-transform:none; }
+button[data-ui="shadcn"]:focus-visible { outline:2px solid var(--core); outline-offset:3px; }
+button[data-ui="shadcn"]:disabled { opacity:.5; cursor:not-allowed; }
+#sendBtn,#personalitySave,#sudoSubmit { background:var(--core); color:var(--bg); border-color:var(--core); }
+#stopBtn { background:var(--red); color:var(--bg); }
+.view-switch { gap:6px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:16px; }
+.view-switch button[data-ui] { border-color:transparent; background:transparent; color:var(--text); box-shadow:none; }
+.view-switch button[aria-pressed="true"] { background:var(--bg); color:var(--core); border-color:var(--line-strong); }
+.transcript-wrap { border:1px solid var(--line-strong); border-radius:16px; background:var(--panel); overflow:hidden; }
+.transcript { font-family:system-ui,sans-serif; font-size:1rem; line-height:1.6; }
+.composer { border:1px solid var(--line-strong); background:var(--panel); border-radius:16px; padding:8px; gap:8px; }
+#textInput { min-width:0; min-height:44px; font:1rem/1.5 system-ui,sans-serif; }
+:is(#personalityDialog,#sudoDialog) { border:1px solid var(--line-strong); border-radius:20px; box-shadow:0 24px 80px #0006; padding:24px; font-family:system-ui,sans-serif; }
+:is(#personalityForm,#sudoForm) :is(input,textarea) { font:1rem/1.5 system-ui,sans-serif; border-radius:10px; min-height:44px; }
+:is(#personalityForm,#sudoForm) p { font-size:.875rem; line-height:1.5; }
+.personality-actions { flex-wrap:wrap; }
+@media(max-width:480px) { .view-switch button[data-ui] { padding:10px 6px; font-size:.875rem; } .personality-actions button { flex:1; } }
+@media(prefers-reduced-motion:reduce) { button[data-ui] { transition:none; } }
+.hint-row { width:100%; min-width:0; flex-wrap:wrap; gap:4px; }
+.ptt-hint { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.view-switch button[data-ui] { white-space:normal; overflow-wrap:normal; }
+.composer button[data-ui] { flex-shrink:0; width:44px; padding:10px; }
+body[data-view="chat"] .reactor-wrap { display:none; }
+body[data-view="chat"] .stage { gap:8px; }

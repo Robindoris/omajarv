@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Control the local JARVIS voice bridge
-# omarchy:args=[start|stop|restart|status|url|qr|open|toggle|phone|desktop|setup|setup-status|models|uninstall|logs|reset|cert|token|doctor|tailscale-enable|tailscale-status]
+# omarchy:args=[start|stop|restart|status|url|qr|open|toggle|phone|desktop|setup|setup-status|models|voice-au|uninstall|logs|reset|cert|token|doctor|tailscale-enable|tailscale-status]
 # omarchy:examples=jarvis start | jarvis qr | jarvis open
 
 set -euo pipefail
@@ -281,6 +281,7 @@ cmd_doctor() {
 case "${1:-status}" in
 setup) exec bash "$ROOT/install.sh" --no-plugin ;;
 setup-status) exec node "$ROOT/server/setup.mjs" --check ;;
+voice-au) exec node "$ROOT/server/setup.mjs" --voice-au "${2:-}" ;;
 models) exec node "$ROOT/server/setup.mjs" --models ;;
 uninstall) exec bash "$ROOT/install.sh" --uninstall ;;
 standalone-running) standalone_running ;;
@@ -306,7 +307,7 @@ cert) cmd_cert ;;
 token) cmd_token ;;
 doctor) cmd_doctor ;;
 *)
-  echo "Usage: jarvis <start|stop|restart|status|url|qr|open|toggle|phone|desktop|setup|setup-status|models|uninstall|logs|reset|cert|token|doctor|tailscale-enable|tailscale-status>"
+  echo "Usage: jarvis <start|stop|restart|status|url|qr|open|toggle|phone|desktop|setup|setup-status|models|voice-au|uninstall|logs|reset|cert|token|doctor|tailscale-enable|tailscale-status>"
   exit 1
   ;;
 esac

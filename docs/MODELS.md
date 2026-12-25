@@ -29,3 +29,14 @@ Sources and terms:
 Whisper/Piper binaries must be installed separately; setup offers missing packages
 through the system package manager. Piper may require an AUR package and its own
 license terms. Downloaded files and package-manager builds remain external trust.
+
+## Australian English
+
+Download both files from [OE Custom English AU Medium](https://piperhub.org/model/oe-custom-english-au-medium/).
+The listing does not specify a license. Check the author's terms before use.
+Keep the files together as `model.onnx` and `model.onnx.json` in
+`~/.local/share/omarchy-jarvis/models/piper/oe-custom-english-au-medium/`.
+Run `jarvis voice-au` followed by `jarvis restart`. For another permanent location,
+use `jarvis voice-au /path/to/model.onnx`. The command tests synthesis locally
+with the installed Piper CLI before saving the voice for desktop and phone.
+Use `jarvis models` to switch back.

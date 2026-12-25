@@ -14,8 +14,10 @@ try {
   const panel = fs.readFileSync('plugin/h3man.jarvis/Panel.qml', 'utf8');
   assert.doesNotMatch(panel, /Qt\.openUrlExternally\(root\.link\)/);
   assert.match(panel, /command: \[root.jarvisBin, "open", "--stdin"\]/);
-  assert.match(panel, /openProc\.write\(root\.link\)/);
-  assert.match(panel, /openProc\.closeWriteChannel\(\)/);
+  assert.match(panel, /openProc\.sendLink\(root\.link\)/);
+  assert.match(panel, /copyProc\.sendLink\(root\.link\)/);
+  assert.match(panel, /onStarted:\s*\{\s*write\(payload\)\s*payload = ""\s*stdinEnabled = false/);
+  assert.doesNotMatch(panel, /closeWriteChannel/);
   for (const host of ['192.0.2.1:4317', 'fixture.trycloudflare.com', 'fixture.tailnet.ts.net']) {
     const link = `https://${host}/#token=fixture-private-bearer`;
     const child = spawn('bash', ['bin/jarvis', 'open', '--stdin'], {

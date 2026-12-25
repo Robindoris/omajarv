@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { ensureDirs, loadConfig, paths } from './lib/config.mjs';
 import { discoverModels, whisperPath, piperPath, usable } from './lib/models.mjs';
+import { synthesize } from './lib/tts.mjs';
 import { findBin } from './lib/stt.mjs';
 
 const whisperRev = '5359861c739e955e79d9a303bcbc70fb988958b1';
@@ -76,6 +77,17 @@ export async function configureModels(config, ask, { discover = discoverModels, 
   }
   return config;
 }
+const auVoice = 'oe-custom-english-au-medium';
+export async function selectAustralianVoice(config, file, speak = synthesize) {
+  const modelPath = path.resolve(file || path.join(paths.piperVoices, auVoice, 'model.onnx'));
+  if (!modelPath.endsWith('.onnx') || !usable(modelPath) || !usable(modelPath + '.json')) {
+    throw new Error(`Expected ${modelPath} and its .onnx.json companion. See https://piperhub.org/model/${auVoice}/`);
+  }
+  const candidate = { ...config, tts: { ...config.tts, voice: auVoice, modelPath } };
+  await speak('Hello from Piper.', candidate);
+  return candidate;
+}
+
 async function network(config, ask) {
   console.log('\nNetwork access:\n  1. Desktop / private Tailscale Serve (loopback only, recommended)\n  2. Home LAN (listen on local network)\n  3. Cloudflare public tunnel (Cloudflare relays requests and sees traffic)');
   console.log('The QR link is a password. Anyone holding it can talk to your agent.');
@@ -88,7 +100,13 @@ async function network(config, ask) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     if (process.argv.includes('--check')) console.log(JSON.stringify(setupStatus()));
-    else {
+    else if (process.argv[2] === '--voice-au') {
+      ensureDirs();
+      const saved = fs.existsSync(paths.configFile) ? JSON.parse(fs.readFileSync(paths.configFile, 'utf8')) : {};
+      const candidate = await selectAustralianVoice(loadConfig(), process.argv[3]);
+      save({ ...saved, tts: candidate.tts });
+      console.log('Australian English voice tested and saved. Run jarvis restart to apply.');
+    } else {
       if (!process.stdin.isTTY) throw new Error('Setup needs an interactive terminal. Use --check to inspect readiness; installer --no-models skips downloads.');
       ensureDirs(); const config = loadConfig();
       const rl = createInterface({ input: process.stdin, output: process.stdout });

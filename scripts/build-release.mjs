@@ -9,7 +9,7 @@ if(output===root || root.startsWith(output+path.sep)) throw new Error('Unsafe ou
 if(fs.existsSync(output) && fs.readdirSync(output).length) throw new Error('Output directory must be empty; existing files were kept');
 const fixed=['manifest.json','README.md','LICENSE','SECURITY.md','PRIVACY.md','install.sh','.gitignore','preview.png','docs/screenshots/desktop-assistant.png','docs/screenshots/phone-voice.png'];
 const directories=['bin','server','plugin','docs','scripts','tests','systemd','skills'];
-const allowed=file=>/\.(?:mjs|qml|js|css|html|md|template)$/.test(file) || ['jarvis','manifest.json','icon-192.png','icon-512.png'].includes(path.basename(file));
+const allowed=file=>/\.(?:mjs|qml|js|css|html|md|template|glb)$/.test(file) || ['jarvis','manifest.json','icon-192.png','icon-512.png'].includes(path.basename(file));
 const files=[...fixed];
 function visit(dir){for(const entry of fs.readdirSync(path.join(root,dir),{withFileTypes:true})){
  const file=path.join(dir,entry.name);

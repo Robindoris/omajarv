@@ -67,7 +67,10 @@ The plugin ID remains `h3man.jarvis`; the command is `jarvis`.
 The installer walks through:
 
 1. **Dependencies.** Ask before installing missing Whisper, Piper, FFmpeg and other
-   packages. Piper may need an AUR build through `yay`.
+   packages. Piper may need an AUR build through `yay`. Existing `whisper-cli`,
+   `whisper-server` or `whisper-cpp` executables are reused. If your repositories
+   lack `whisper-cpp` (for example on ARM), setup continues with a warning;
+   install an upstream whisper.cpp build to enable transcription.
 2. **Models.** Detect existing models, offer to reuse them, download verified defaults,
    or skip voice entirely. Downloads require a separate confirmation.
 3. **Networking.** Offer to review desktop/private Tailscale, home LAN, or Cloudflare

@@ -27,6 +27,7 @@ import { listModels, modelAvailable, modelSelectable } from "./lib/agent-models.
 import { historyFor, appendHistory, clearHistory } from "./lib/history.mjs";
 import { createAttachments, attachmentPrompt, MAX_FILE } from "./lib/attachments.mjs";
 import { createPersonality } from "./lib/personality.mjs";
+import { createLessons } from "./lib/lessons.mjs";
 import { createSudoSession } from "./lib/sudo.mjs";
 import { publicAgentError } from "./lib/privacy.mjs";
 
@@ -45,6 +46,7 @@ const useHttp = flag("--http") || process.env.JARVIS_HTTP === "1";
 ensureDirs();
 const config = loadConfig();
 const personality = createPersonality(config);
+const lessons = createLessons();
 const attachments = createAttachments(paths.tmp);
 process.on("exit", () => attachments.close());
 if (option("--port")) config.port = Number(option("--port"));
@@ -188,6 +190,7 @@ async function statusPayload() {
     tailscaleUrl: tailscale.url ? `${tailscale.url}/?k=${encodeURIComponent(token)}` : "",
     agent: { ...agent, access: (agent.id === "codex" ? config.codexFullAccess : config.agentFullAccess) ? "Full access" : "Agent defaults", model: (config.agentModels && config.agentModels[agent.id]) || "", modelSelectable: modelSelectable(agent.id) },
     chatBusy,
+    taskStatus: currentTaskStatus(),
     stt: sttStatus(config),
     tts: ttsStatus(config),
     session: { id: rememberedSession(agent.id), turns: turnCount },
@@ -198,6 +201,13 @@ async function statusPayload() {
 let uploadCount = 0;
 let turnCount = 0;
 let chatBusy = false;
+let taskStatus = 'idle';
+function currentTaskStatus() {
+  return chatBusy && sudoSession?.list().length ? 'waiting_for_approval' : taskStatus;
+}
+function isVoiceCheck(text) {
+  return /^(?:can you hear me(?: now)?|are you there|you here|can i hear you|test(?:ing)?(?: your voice)?|try now)[.!?]*$/i.test(text.trim());
+}
 let activeAbort = null;
 let sudoSession = null;
 
@@ -254,6 +264,25 @@ async function handleApi(req, res, pathname, params) {
     } catch (error) { return sendJson(res, error.status || 400, {error:error.status ? error.message : 'Invalid settings request or unable to save settings.'}); }
   }
 
+  if (pathname === "/api/lessons" && req.method === "GET") return sendJson(res, 200, {items: lessons.list()});
+  if (pathname === "/api/lessons" && req.method === "POST") {
+    let payload;
+    try { payload = JSON.parse((await readBody(req, MAX_JSON)).toString() || "{}"); }
+    catch { return sendJson(res, 400, {error:"Invalid JSON"}); }
+    if (chatBusy) return sendJson(res, 409, {error:"Stop the current reply before changing lessons."});
+    if (payload.action === "clear") { lessons.clear(); return sendJson(res, 200, {items: lessons.list()}); }
+    if (payload.action === "remove") {
+      if (!lessons.remove(String(payload.id || ""))) return sendJson(res, 404, {error:"Unknown lesson."});
+      return sendJson(res, 200, {items: lessons.list()});
+    }
+    if (payload.action === "add") {
+      if (typeof payload.text !== "string" || payload.text.trim().length < 8) return sendJson(res, 400, {error:"Lesson text must contain at least 8 characters."});
+      lessons.add(payload.text, "manual");
+      return sendJson(res, 200, {items: lessons.list()});
+    }
+    return sendJson(res, 400, {error:"Unknown action."});
+  }
+
   // Model ids only; nothing here exposes credentials or provider keys.
   if (pathname === "/api/models" && req.method === "GET") {
     const agent = agentStatus(config);
@@ -283,7 +312,7 @@ async function handleApi(req, res, pathname, params) {
   if (pathname === "/api/history" && req.method === "GET") {
     const agent = agentStatus(config);
     const messages = [...historyFor(agent.id), ...personality.messages()].sort((a, b) => a.at - b.at);
-    return sendJson(res, 200, { ok: true, agent: agent.id, messages, busy: chatBusy, profile:personality.summary() });
+    return sendJson(res, 200, { ok: true, agent: agent.id, messages, busy: chatBusy, taskStatus: currentTaskStatus(), profile:personality.summary() });
   }
   if (pathname === "/api/chat/stop" && req.method === "POST") {
     activeAbort?.abort();
@@ -341,6 +370,13 @@ async function handleApi(req, res, pathname, params) {
     try { files = attachments.resolve(payload.attachments); }
     catch (error) { return sendJson(res, error.status || 400, {error:error.message}); }
     if (!text && !files.length) return sendJson(res, 400, { ok: false, error: "Empty message" });
+    // Connectivity checks never invoke or resume an agent session.
+    if (!files.length && !payload.reset && !personality.answering() && isVoiceCheck(text)) {
+      const reply = "Your message came through. This is a voice playback test.";
+      res.writeHead(200, {"content-type":"text/event-stream; charset=utf-8", "cache-control":"no-store"});
+      res.write(`event: token\ndata: ${JSON.stringify({text:reply})}\n\n`);
+      return res.end(`event: done\ndata: ${JSON.stringify({text:reply, voiceCheck:true})}\n\n`);
+    }
     if (chatBusy) return sendJson(res, 409, { ok: false, error: "JARVIS is still answering the previous request." });
     if (personality.answering()) {
       if (files.length) return sendJson(res, 409, {error:"Finish personality setup before sending files."});
@@ -353,8 +389,11 @@ async function handleApi(req, res, pathname, params) {
       return res.end(`event: done\ndata: ${JSON.stringify({text:reply, profile:personality.summary()})}\n\n`);
     }
     if (payload.reset) { forgetSessions(); clearHistory(); turnCount = 0; }
+    // Self-improvement: capture corrections from this message before answering.
+    if (!payload.reset && files.length === 0) lessons.learnFromUserText(text);
     for (const file of files) { file.active = true; file.used = true; }
     chatBusy = true;
+    taskStatus = 'running';
 
     const agent = agentStatus(config);
     res.writeHead(200, {
@@ -398,7 +437,7 @@ async function handleApi(req, res, pathname, params) {
     try {
       if (!useHttp) sudoSession = await createSudoSession({signal:abort.signal});
       const result = await runAgent({
-        config: {...config, systemPrompt:personality.prompt() + (sudoSession ? '\n\n' + sudoSession.instruction : '')},
+        config: {...config, systemPrompt:personality.prompt() + lessons.promptBlock() + (sudoSession ? '\n\n' + sudoSession.instruction : '')},
         env: sudoSession?.env,
         text: (text || "Please inspect the attached files.") + attachmentPrompt(files),
         images: files.filter(f => f.type === "image").map(f => f.path),
@@ -415,11 +454,14 @@ async function handleApi(req, res, pathname, params) {
       rememberSession(agent.id, result.session);
       appendHistory(agent.id, "assistant", reply.trim());
       turnCount += 1;
+      taskStatus = "completed";
       send("done", { text: reply.trim(), ms: Date.now() - started, session: result.session, agent: result.agent });
     } catch (error) {
+      taskStatus = abort.signal.aborted ? 'cancelled' : 'failed';
       const message = abort.signal.aborted ? 'Stopped' : publicAgentError(error);
       log(abort.signal.aborted ? 'chat stopped' : 'agent request failed');
       appendHistory(agent.id, "system", message);
+      if (!abort.signal.aborted) lessons.learnFailure(message);
       send("error", { error: message });
     } finally {
       for (const file of files) file.active = false;

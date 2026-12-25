@@ -40,8 +40,9 @@ Ui.Panel {
   readonly property bool activityActive: running && (working || remoteBusy)
   readonly property bool waitingForReply: assistantState === "Sending" || assistantState === "Thinking" || assistantState === "Stopping"
   readonly property string activityTitle: !statusLoaded ? "Connecting to Omajarv" : !running ? "Bridge offline"
+    : taskStatus === "waiting_for_approval" ? "Waiting for approval"
     : working ? (assistantState === "Thinking" ? "Waiting for " + (agent.label || "your agent") : assistantState === "Responding" ? "Receiving reply" : assistantState === "Preparing voice" ? "Preparing voice" : assistantState)
-    : remoteBusy ? "Agent active on another device" : lastOutcome || "Ready to chat"
+    : remoteBusy ? (taskStatus === "waiting_for_approval" ? "Waiting for approval" : "Running on another device") : ({completed:"Completed", cancelled:"Cancelled", failed:"Failed"}[taskStatus] || lastOutcome || "Ready to chat")
   readonly property string activityDetail: !running ? "Start the bridge below to reconnect."
     : assistantState === "Listening" ? "Microphone is recording. Finish recording to send."
     : assistantState === "Transcribing" ? "Turning your recording into text."
@@ -65,6 +66,7 @@ Ui.Panel {
   property var attachments: []
   property var messages: []
   property string streamText: ""
+  property string taskStatus: "idle"
   property bool remoteBusy: false
   property string historyAgent: ""
   property string historySignature: ""
@@ -170,6 +172,14 @@ Ui.Panel {
       return decodeURIComponent(Qt.resolvedUrl("../../bin/jarvis").toString().replace(/^(file|qs):\/\//, ""))
     return Quickshell.env("HOME") + "/.local/bin/jarvis"
   }
+  // Marketplace clones place the whole repository at the widget's grandparent;
+  // resolve the repo root dynamically instead of hardcoding the plugin dir.
+  readonly property string repoDir: {
+    var source = Qt.resolvedUrl(".").toString()
+    if (source.endsWith("/plugin/h3man.jarvis/"))
+      return decodeURIComponent(Qt.resolvedUrl("../..").toString().replace(/^(file|qs):\/\//, ""))
+    return (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/h3man.jarvis"
+  }
 
   function open() {
     root.controller.show()
@@ -253,6 +263,7 @@ Ui.Panel {
       root.command({ action: "models" })
     } else if (data.event === "history") {
       if (data.profile) root.profile = data.profile
+      root.taskStatus = data.taskStatus || "idle"
       root.remoteBusy = data.busy === true
       if (data.busy && root.working) return
       var signature = JSON.stringify([data.agent, data.messages])
@@ -327,7 +338,7 @@ Ui.Panel {
   function launchSetup() {
     Quickshell.execDetached(["omarchy-launch-terminal", "bash", "-c",
       'if [ -f "$2" ]; then bash "$2" --no-plugin; elif [ -x "$1" ]; then "$1" setup; else printf "Setup source is missing. Reinstall Omajarv from its repository.\n"; false; fi; result=$?; printf "\nSetup finished (exit %s). Press Enter to close.\n" "$result"; read -r ignored; exit "$result"',
-      "jarvis-setup", root.jarvisBin, (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/h3man.jarvis/install.sh"])
+      "jarvis-setup", root.jarvisBin, root.repoDir + "/install.sh"])
   }
   function run(action) {
     if (actionProc.running) return
@@ -335,13 +346,19 @@ Ui.Panel {
     actionProc.command = [root.jarvisBin, "native-command", action]
     actionProc.running = true
   }
-  function copyLink() {
-    if (!root.link) return
-    copyProc.command = ["wl-copy"]
-    copyProc.running = true
-    copyProc.write(root.link)
-    copyProc.closeWriteChannel()
-    root.notice = "Phone link copied"
+  component LinkProcess: Process {
+    property string payload: ""
+    function sendLink(url) {
+      if (!url || running) return
+      payload = url
+      stdinEnabled = true
+      running = true
+    }
+    onStarted: {
+      write(payload)
+      payload = ""
+      stdinEnabled = false
+    }
   }
   Timer {
     interval: 1000
@@ -364,7 +381,7 @@ Ui.Panel {
   }
   Process {
     id: setupProc
-    command: ["sh", "-c", "if [ -x \"$1\" ]; then exec \"$1\" native-command setup-status; elif [ -f \"$2/server/setup.mjs\" ]; then exec node \"$2/server/native-command.mjs\" setup-status; else printf '%s\\n' '{\"configured\":false,\"voiceReady\":false}'; fi", "jarvis-setup-status", root.jarvisBin, (Quickshell.env("HOME") || "") + "/.config/omarchy/plugins/h3man.jarvis"]
+    command: ["sh", "-c", "if [ -x \"$1\" ]; then exec \"$1\" native-command setup-status; elif [ -f \"$2/server/setup.mjs\" ]; then exec node \"$2/server/native-command.mjs\" setup-status; else printf '%s\\n' '{\"configured\":false,\"voiceReady\":false}'; fi", "jarvis-setup-status", root.jarvisBin, root.repoDir]
     stdout: StdioCollector { id: setupOut; waitForEnd: true }
     onExited: function(code) {
       try { root.setup = code === 0 ? JSON.parse(setupOut.text || "{}") : ({ configured: false, voiceReady: false }) }
@@ -414,12 +431,17 @@ Ui.Panel {
       root.refresh()
     }
   }
-  Process { id: copyProc; stdinEnabled: true }
+  LinkProcess {
+    id: copyProc
+    command: ["wl-copy"]
+    onExited: function(code) {
+      root.notice = code === 0 ? "Phone link copied" : "Unable to copy phone link"
+    }
+  }
   // Never give Qt a bearer URL: launchers can expose URLs in process arguments.
-  Process {
+  LinkProcess {
     id: openProc
     command: [root.jarvisBin, "open", "--stdin"]
-    stdinEnabled: true
     onExited: function(code) {
       if (code !== 0) root.notice = "Unable to open phone link"
     }
@@ -803,15 +825,11 @@ Ui.Panel {
               Ui.Button {
               focusable: true
               Keys.onEscapePressed: root.close()
-              Layout.fillWidth: true; text: "Copy link"; bordered: true; enabled: root.link !== ""; onClicked: root.copyLink() }
+              Layout.fillWidth: true; text: "Copy link"; bordered: true; enabled: root.link !== "" && !copyProc.running; onClicked: copyProc.sendLink(root.link) }
               Ui.Button {
               focusable: true
               Keys.onEscapePressed: root.close()
-              Layout.fillWidth: true; text: "Open"; bordered: true; enabled: root.link !== "" && !openProc.running; onClicked: {
-                openProc.running = true
-                openProc.write(root.link)
-                openProc.closeWriteChannel()
-              } }
+              Layout.fillWidth: true; text: "Open"; bordered: true; enabled: root.link !== "" && !openProc.running; onClicked: openProc.sendLink(root.link) }
             }
             Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: "Voice input: " + (root.status.stt && root.status.stt.ready ? "ready" : "unavailable") + " · Voice output: " + (root.status.tts && root.status.tts.ready ? "ready" : "unavailable"); color: OmarchyCommons.Color.muted; wrapMode: Text.WordWrap; font.family: root.fontFamily; font.pixelSize: Style.font.caption }
           }
