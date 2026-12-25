@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node test-motion.mjs",
-    "build": "esbuild core.js --bundle --minify --format=iife --outfile=../../server/public/core-view.js"
+    "build": "esbuild core.js --bundle --minify --format=iife --outfile=../../../server/public/core-view.js"
   },
   "dependencies": {
     "three": "^0.188.0"

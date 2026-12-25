@@ -147,6 +147,28 @@ function serveStatic(req, res, pathname) {
   if (!stat.isFile()) return sendJson(res, 404, { ok: false, error: "Not found" });
 
   const ext = path.extname(filePath).toLowerCase();
+  // Precompressed variants: ship large generated assets as .gz siblings so
+  // browsers decompress transparently. Honor the client header; fall back to
+  // the plain file when the client opted out.
+  const acceptsGzip = /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+  if (acceptsGzip) {
+    try {
+      const gzStat = fs.statSync(`${filePath}.gz`);
+      if (gzStat.isFile()) {
+        res.writeHead(200, {
+          "content-type": MIME[ext] || "application/octet-stream",
+          "content-length": gzStat.size,
+          "content-encoding": "gzip",
+          "vary": "Accept-Encoding",
+          "cache-control": ext === ".html" ? "no-store" : "public, max-age=300",
+        });
+        fs.createReadStream(`${filePath}.gz`).pipe(res);
+        return;
+      }
+    } catch {
+      // no precompressed sibling; fall through to the plain file
+    }
+  }
   const headers = {
     "content-type": MIME[ext] || "application/octet-stream",
     "content-length": stat.size,
