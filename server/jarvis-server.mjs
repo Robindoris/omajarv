@@ -27,7 +27,7 @@ import { listModels, modelAvailable, modelSelectable } from "./lib/agent-models.
 import { historyFor, appendHistory, clearHistory } from "./lib/history.mjs";
 import { createAttachments, attachmentPrompt, MAX_FILE } from "./lib/attachments.mjs";
 import { createPersonality } from "./lib/personality.mjs";
-import { createLessons } from "./lib/lessons.mjs";
+import { createLessons, lessonScope } from "./lib/lessons.mjs";
 import { createSudoSession } from "./lib/sudo.mjs";
 import { publicAgentError } from "./lib/privacy.mjs";
 
@@ -311,7 +311,10 @@ async function handleApi(req, res, pathname, params) {
     }
     if (payload.action === "add") {
       if (typeof payload.text !== "string" || payload.text.trim().length < 8) return sendJson(res, 400, {error:"Lesson text must contain at least 8 characters."});
-      lessons.add(payload.text, "manual");
+      const {id} = agentStatus(config);
+      const scope = lessonScope(id, config.agentModels?.[id], rememberedSession(id));
+      if (!scope) return sendJson(res, 409, {error:"Start a chat first."});
+      if (!lessons.add(payload.text, scope)) return sendJson(res, 400, {error:"Use 8–240 characters."});
       return sendJson(res, 200, {items: lessons.list()});
     }
     return sendJson(res, 400, {error:"Unknown action."});
@@ -354,6 +357,7 @@ async function handleApi(req, res, pathname, params) {
       if (!ok) return sendJson(res, 400, { error: "That model is not in this agent's current list." });
     }
     if (!config.agentModels || typeof config.agentModels !== "object") config.agentModels = {};
+    if ((config.agentModels[agent.id] || "") !== model) forgetSessions();
     config.agentModels[agent.id] = model;
     writeConfig(config);
     log(`agent model: ${agent.id} ${model ? "-> " + model : "(agent default)"}`);
@@ -440,13 +444,18 @@ async function handleApi(req, res, pathname, params) {
       return res.end(`event: done\ndata: ${JSON.stringify({text:reply, profile:personality.summary()})}\n\n`);
     }
     if (payload.reset) { forgetSessions(); clearHistory(); turnCount = 0; }
-    // Self-improvement: capture corrections from this message before answering.
-    if (!payload.reset && files.length === 0) lessons.learnFromUserText(text);
+    const agent = agentStatus(config);
+    const sessionId = rememberedSession(agent.id);
+    const scope = lessonScope(agent.id, config.agentModels?.[agent.id], sessionId);
+    if (/^\/lesson(?:\s|$)/i.test(text)) {
+      if (files.length || !scope) return sendJson(res, 409, {error:"Use /lesson in an active chat without attachments."});
+      if (!lessons.add(text.slice(7), scope)) return sendJson(res, 400, {error:"Use /lesson followed by 8–240 characters."});
+      res.writeHead(200, {"content-type":"text/event-stream; charset=utf-8", "cache-control":"no-store"});
+      return res.end('event: done\ndata: {"text":"Lesson saved for this session and agent model."}\n\n');
+    }
     for (const file of files) { file.active = true; file.used = true; }
     chatBusy = true;
     taskStatus = 'running';
-
-    const agent = agentStatus(config);
     res.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",
@@ -488,11 +497,11 @@ async function handleApi(req, res, pathname, params) {
     try {
       if (!useHttp) sudoSession = await createSudoSession({signal:abort.signal});
       const result = await runAgent({
-        config: {...config, systemPrompt:personality.prompt() + lessons.promptBlock() + (sudoSession ? '\n\n' + sudoSession.instruction : '')},
+        config: {...config, agent:agent.id, systemPrompt:personality.prompt() + lessons.promptBlock(scope) + (sudoSession ? '\n\n' + sudoSession.instruction : '')},
         env: sudoSession?.env,
         text: (text || "Please inspect the attached files.") + attachmentPrompt(files),
         images: files.filter(f => f.type === "image").map(f => f.path),
-        sessionId: rememberedSession(agent.id),
+        sessionId,
         signal: abort.signal,
         onText: (chunk) => {
           if (reply.length + chunk.length > 256*1024) throw new Error("Reply size limit exceeded");
@@ -512,7 +521,6 @@ async function handleApi(req, res, pathname, params) {
       const message = abort.signal.aborted ? 'Stopped' : publicAgentError(error);
       log(abort.signal.aborted ? 'chat stopped' : 'agent request failed');
       appendHistory(agent.id, "system", message);
-      if (!abort.signal.aborted) lessons.learnFailure(message);
       send("error", { error: message });
     } finally {
       for (const file of files) file.active = false;

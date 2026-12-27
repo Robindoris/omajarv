@@ -66,3 +66,12 @@ shutdown, and abandoned upload directories are removed after 24 hours on next st
 The transcript retains filenames; agent providers may have separate retention.
 Each file is limited to 10 MiB, each message to four files, and local upload storage
 to 100 MiB and 100 files. No thumbnails or active document content are rendered.
+
+## Session lessons
+
+After starting a chat, send `/lesson Use short answers` to save one instruction
+locally for that session, agent and configured model. Ordinary corrections and
+errors are never automatically saved as lessons. Older unscoped lessons remain
+available for deletion and are excluded from prompts. Changing the model here
+resets agent sessions. Start a fresh session after changing providers externally
+or upgrading, since an agent may retain earlier prompts in its own history.
