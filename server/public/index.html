@@ -10,7 +10,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Omajarv</title>
   <link rel="apple-touch-icon" href="/icon-192.png">
-  <link rel="stylesheet" href="jarvis.css?v=voice-ticker-3">
+  <link rel="stylesheet" href="jarvis.css?v=agent-5">
   <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="mobile-ui.css?v=1"></head>
 <body data-state="boot" data-view="chat">
@@ -34,10 +34,7 @@
         <span class="wordmark">Omajarv</span>
       </div>
       <div class="hud-right">
-        <div class="agent" title="Connected agent">
-          <span class="agent-label">AGENT</span>
-          <span class="agent-name" id="agentName">CODEX</span>
-        </div>
+        <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="agentTrigger" type="button" aria-haspopup="dialog" aria-controls="agentDialog" aria-label="Change default agent"><span id="agentName">Agent</span> ▾</button>
         <div class="pill" id="statusPill" data-state="boot" role="status" aria-live="polite" aria-atomic="true">
           <span class="dot" aria-hidden="true"></span>
           <span id="statusText">BOOT</span>
@@ -45,7 +42,15 @@
       </div>
     </header>
 
-    <nav class="view-switch" aria-label="Interface view"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="chatView" type="button" aria-pressed="true" data-ui="shadcn">Conversation</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="voiceView" type="button" aria-pressed="false" data-ui="shadcn">Voice</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="personalityBtn" type="button" data-ui="shadcn">Personality</button></nav>
+    <nav class="view-switch" aria-label="Interface view"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="chatView" type="button" aria-pressed="true" data-ui="shadcn">Conversation</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="voiceView" type="button" aria-pressed="false" data-ui="shadcn">Voice</button><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" id="personalityBtn" type="button" data-ui="shadcn">Personality</button>
+      </nav>
+    <dialog id="agentDialog" aria-labelledby="agentTitle">
+      <h2 id="agentTitle">Default agent</h2>
+      <p>Applies to Omarchy and future Omajarv replies.</p>
+      <div id="agentOptions"></div>
+      <p id="agentNote" role="status"></p>
+      <footer><button type="button" id="agentCancel">Cancel</button><button type="button" id="agentSave" disabled>Set default</button></footer>
+    </dialog>
     <dialog id="personalityDialog" aria-labelledby="personalityTitle">
       <form id="personalityForm">
         <h2 id="personalityTitle">Personality</h2>
@@ -163,8 +168,7 @@
   </div>
 
   <noscript><div class="noscript">Omajarv requires JavaScript.</div></noscript>
-  <script src="core-view.js?v=4"></script>
-  <script src="jarvis.js?v=core3d-1"></script>
+  <script src="jarvis.js?v=agent-5-gestures-1"></script>
 
 
 </body></html>

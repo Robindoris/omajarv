@@ -146,7 +146,6 @@
   var taskStatus = 'idle';
   var pillOverride = '';
   var pillOverrideTimer = 0;
-  var reactor = null;
 
   /* ------------------------------------------------------------------ */
   /* State, HUD and readouts                                             */
@@ -337,6 +336,68 @@
     document.title = profile.assistantName === 'JARVIS' ? 'Omajarv' : profile.assistantName + ' · Omajarv';
     $('#textInput').placeholder = 'Message ' + profile.assistantName + '…';
   }
+  var agentDialog = $('#agentDialog');
+  var agentOptions = $('#agentOptions');
+  var agentSave = $('#agentSave');
+  var agentNote = $('#agentNote');
+  var savingAgent = false;
+  $('#agentCancel').onclick = function () { agentDialog.close(); };
+  agentDialog.oncancel = function (event) { if (savingAgent) event.preventDefault(); };
+  $('#agentTrigger').onclick = async function () {
+    agentOptions.replaceChildren();
+    agentSave.disabled = true;
+    agentNote.textContent = 'Checking installed agents…';
+    agentDialog.showModal();
+    try {
+      var res = await apiFetch('/api/status', {signal: AbortSignal.timeout(8000)});
+      if (!res.ok) throw new Error();
+      var data = await res.json();
+      var agent = data.agent;
+      var current = agent.pinned ? '' : agent.defaultId;
+      agentNote.textContent = data.chatBusy ? 'Wait for the reply to finish, then reopen this menu.' :
+        agent.pinned ? 'Saving also removes the Omajarv override.' : '';
+      agent.choices.forEach(function (item) {
+        var row = document.createElement('label');
+        var radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'mainAgent';
+        radio.value = item.id;
+        radio.checked = item.id === current;
+        radio.disabled = data.chatBusy;
+        radio.onchange = function () { agentSave.disabled = radio.value === current; };
+        row.append(radio, item.label);
+        if (item.id === agent.id) {
+          var badge = document.createElement('small');
+          badge.textContent = 'Active';
+          row.append(badge);
+        }
+        agentOptions.append(row);
+      });
+      if (!agent.choices.length) agentNote.textContent = 'No supported agents found.';
+    } catch { agentNote.textContent = 'Could not load agents. Reopen to retry.'; }
+  };
+  agentSave.onclick = async function () {
+    var id = agentOptions.querySelector(':checked').value;
+    savingAgent = agentSave.disabled = $('#agentCancel').disabled = true;
+    agentOptions.inert = true;
+    agentNote.textContent = 'Saving…';
+    try {
+      var res = await apiFetch('/api/agent/default', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:id})
+      });
+      var result = await res.json();
+      if (!res.ok) { agentNote.textContent = result.error || 'Could not save.'; return; }
+      setAgent(result.agent.label);
+      agentDialog.close();
+      flashStatus('DEFAULT SAVED', 1800);
+      loadStatus();
+    } catch { agentNote.textContent = 'Connection lost. Reopen to check the default.'; }
+    finally {
+      savingAgent = agentSave.disabled = $('#agentCancel').disabled = false;
+      agentOptions.inert = false;
+    }
+  };
+
   $('#personalityBtn').addEventListener('click', async function () {
     $('#personalityError').textContent = '';
     try {
@@ -464,7 +525,6 @@
     renderPill();
     renderPTT();
     renderControls();
-    if (reactor) reactor.setMode(next);
   }
 
   function flashStatus(text, ms) {
@@ -480,7 +540,10 @@
   function setAgent(name) {
     if (!name) return;
     agentName = String(name).toUpperCase().slice(0, 18);
-    if (el.agentName) el.agentName.textContent = agentName;
+    if (el.agentName) {
+      el.agentName.textContent = agentName;
+      $('#agentTrigger').setAttribute('aria-label', 'Change agent, currently ' + agentName);
+    }
   }
 
   function setSession(value) {
@@ -589,7 +652,7 @@
   /* ------------------------------------------------------------------ */
 
   var bootLines = [
-    'ARC REACTOR ........ ONLINE',
+    'VOICE LINK ......... ONLINE',
     'AUDIO SUBSYSTEM .... READY',
     'AGENT LINK ......... CODEX'
   ];
@@ -684,7 +747,7 @@
       (data.messages || []).slice(-MAX_TRANSCRIPT_LINES).forEach(function (message) {
         addLine(message.role, message.text);
       });
-      if (!(data.messages || []).length) addSystem('HOLD THE CORE TO SPEAK');
+      if (!(data.messages || []).length) addSystem('HOLD THE MIC TO SPEAK');
       scrollTranscript(true);
     } catch (e) { /* status polling reports connection failures */ }
     finally { clearTimeout(timer); historyLoading = false; }
@@ -705,6 +768,7 @@
       online = true;
       var label = (data.agent && (data.agent.label || data.agent.id)) || 'CODEX';
       setAgent(label);
+
       bootAgentLine(true, agentName);
       if (data.limits && typeof data.limits === 'object') {
         if (Number(data.limits.maxRecordingSec) > 0) limits.maxRecordingSec = Number(data.limits.maxRecordingSec);
@@ -782,7 +846,7 @@
     }
 
     // One MediaElementSource per element, created once. Connected through an
-    // analyser so the reactor can follow playback energy.
+    // analyser so the voice avatar can follow playback energy.
     if (AC && audioEl && !mediaSource) {
       try {
         var Source = AC.createMediaElementSource(audioEl);
@@ -887,7 +951,7 @@
     } catch (e) { return 0; }
   }
 
-  // Called by the reactor each frame; also mirrors mic amplitude into the UI.
+  // Called by the voice avatar each frame; also mirrors mic amplitude into the UI.
   function readLevel(now) {
     var target = 0;
     var raw = 0;
@@ -2066,369 +2130,258 @@
   });
 
   /* ------------------------------------------------------------------ */
-  /* Arc reactor renderer                                                */
+  /* Voice avatar                                                        */
   /* ------------------------------------------------------------------ */
 
-  function createReactor(canvas, getLevel) {
-    if (window.createJarvisCore) {
-      try { return window.createJarvisCore(canvas, getLevel, apiFetch); } catch (_) { /* Keep the 2D renderer on devices without WebGL. */ }
+  // Match the Blender material colors, allowing for slight render dithering.
+  // Recolor the whole strip once per theme, preserving transparent pixels.
+  function themedFace(sprite, theme) {
+    var strip = document.createElement('canvas');
+    strip.width = sprite.naturalWidth;
+    strip.height = sprite.naturalHeight;
+    var context = strip.getContext('2d');
+    context.drawImage(sprite, 0, 0);
+    var image = context.getImageData(0, 0, strip.width, strip.height);
+    var pixels = image.data;
+    var palette = [
+      [[3, 14, 35], theme.bg],
+      [[8, 29, 60], mixColors(theme.bg, theme.core, 0.09)],
+      [[30, 64, 97], theme.dim],
+      [[68, 115, 156], mixColors(theme.bg, theme.text, 0.42)],
+      [[103, 166, 209], mixColors(theme.core, theme.text, 0.48)],
+      [[185, 235, 255], mixColors(theme.bright, theme.core, 0.16)],
+      [[37, 221, 234], theme.core],
+      [[194, 255, 249], theme.bright],
+      [[255, 154, 98], theme.amber],
+      [[255, 89, 116], theme.red]
+    ];
+    for (var i = 0; i < pixels.length; i += 4) {
+      if (!pixels[i + 3]) continue;
+      for (var j = 0; j < palette.length; j++) {
+        var source = palette[j][0];
+        if (Math.abs(source[0] - pixels[i]) <= 3 &&
+            Math.abs(source[1] - pixels[i + 1]) <= 3 &&
+            Math.abs(source[2] - pixels[i + 2]) <= 3) {
+          pixels.set(palette[j][1], i);
+          break;
+        }
+      }
     }
+    context.putImageData(image, 0, 0);
+    return strip;
+  }
+
+  function startVoiceFace(canvas) {
     var ctx = canvas.getContext('2d');
-    if (!ctx) return { setMode: function () {}, setReduced: function () {} };
+    var sprite = new Image();
+    sprite.src = 'voice-face.png?v=1';
+    canvas.width = canvas.height = 32;
+    canvas.style.imageRendering = 'pixelated';
+    var previous = -1;
+    var strip, appliedTheme;
+    var mode = -1, entered = 0, nextBlink = 0, blinkStart = -1000;
+    var doubleBlink = false, sampleAt = 0, volume = 0;
 
-    var TAU = Math.PI * 2;
-    var size = 0;
-    var dpr = 1;
-    var cx = 0;
-    var cy = 0;
-    var R = 0;
-    var mode = 'boot';
-    var clock = 0;
-    var last = 0;
-    var level = 0;
-    var reduced = prefersReduced;
-    var raf = 0;
-    var filaments = [];
-    var particles = [];
-    var spawnIn = 0.4;
-
-    function palette() {
-      var base = mode === S.THINKING ? visualTheme.amber : mode === S.ERROR ? visualTheme.red : visualTheme.core;
-      return {
-        core: base,
-        bright: mixColors(base, visualTheme.bright, 0.65),
-        mid: mixColors(base, visualTheme.bg, 0.2),
-        dim: mixColors(base, visualTheme.bg, 0.75)
-      };
-    }
-
-    function rgba(color, alpha) {
-      return 'rgba(' + color[0] + ',' + color[1] + ',' + color[2] + ',' + clamp(alpha, 0, 1).toFixed(3) + ')';
-    }
-
-    function seedParticles() {
-      particles = [];
-      var count = reduced ? 0 : Math.round(clamp(R / 9, 16, 30));
-      for (var i = 0; i < count; i++) {
-        particles.push({
-          angle: Math.random() * TAU,
-          radius: R * (0.34 + Math.random() * 0.6),
-          speed: (0.02 + Math.random() * 0.06) * (Math.random() < 0.45 ? -1 : 1),
-          size: 0.5 + Math.random() * 1.2,
-          phase: Math.random() * TAU,
-          wobble: 0.5 + Math.random() * 2
-        });
-      }
-    }
-
-    function resize() {
-      var rect = canvas.getBoundingClientRect();
-      var newSize = Math.max(50, Math.min(rect.width || 300, rect.height || 300));
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      size = newSize;
-      canvas.width = Math.round(size * dpr);
-      canvas.height = Math.round(size * dpr);
-      cx = size / 2;
-      cy = size / 2;
-      R = size * 0.455;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      seedParticles();
-    }
-
-    function arc(radius, start, length, width, color, alpha) {
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, start, start + length);
-      ctx.strokeStyle = rgba(color, alpha);
-      ctx.lineWidth = width;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-    }
-
-    function glowArc(radius, start, length, width, color, alpha) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      arc(radius, start, length, width * 5, color, alpha * 0.07);
-      arc(radius, start, length, width * 2.4, color, alpha * 0.18);
-      arc(radius, start, length, width, color, alpha);
-      ctx.restore();
-    }
-
-    function draw(dt) {
-      var p = palette();
-      var dim = mode === S.BOOT ? 0.5 : 1;
-      var pulse = 0.5 + 0.5 * Math.sin(clock * 1.55);
-      var slowPulse = 0.5 + 0.5 * Math.sin(clock * 0.62 + 1.1);
-      var rot = reduced ? 0 : clock;
-      var lv = level * dim;
-      var flicker = mode === S.ERROR ? 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(clock * 19)) : 1;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, size, size);
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.globalAlpha = flicker;
-
-      // Ambient bloom behind the rings.
-      var bloom = ctx.createRadialGradient(0, 0, R * 0.04, 0, 0, R * 1.24);
-      bloom.addColorStop(0, rgba(p.mid, (0.15 + lv * 0.2 + pulse * 0.025) * dim));
-      bloom.addColorStop(0.38, rgba(p.mid, (0.055 + lv * 0.06) * dim));
-      bloom.addColorStop(0.72, rgba(p.dim, 0.1 * dim));
-      bloom.addColorStop(1, rgba(p.dim, 0));
-      ctx.fillStyle = bloom;
-      ctx.fillRect(-cx, -cy, size, size);
-
-      // Fixed outer hairline.
-      arc(R * 0.975, 0, TAU, 1, p.mid, 0.13 * dim);
-
-      // Tick collar.
-      for (var i = 0; i < 96; i++) {
-        var major = i % 8 === 0;
-        var angle = (i / 96) * TAU + rot * 0.035;
-        var r1 = R * 0.885;
-        var r2 = R * (major ? 0.936 : 0.914);
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(angle) * r1, Math.sin(angle) * r1);
-        ctx.lineTo(Math.cos(angle) * r2, Math.sin(angle) * r2);
-        ctx.strokeStyle = rgba(p.mid, (major ? 0.46 : 0.18) * dim);
-        ctx.lineWidth = major ? 1.2 : 0.8;
-        ctx.stroke();
-      }
-
-      // Outer segmented arcs, different speeds and directions.
-      var outerGroups = [
-        [0.18, 1.16], [1.72, 0.44], [2.5, 1.55], [4.36, 0.52], [5.24, 1.02]
-      ];
-      for (var g = 0; g < outerGroups.length; g++) {
-        glowArc(R * 0.83, outerGroups[g][0] + rot * 0.1, outerGroups[g][1], 1.3, p.mid, 0.52 * dim);
-      }
-
-      glowArc(R * 0.718, 0.7 - rot * 0.135, 2.15, 2.2, p.core, 0.55 * dim);
-      glowArc(R * 0.718, 3.55 - rot * 0.135, 1.18, 2.2, p.core, 0.4 * dim);
-      glowArc(R * 0.718, 5.3 - rot * 0.135, 0.58, 1.2, p.mid, 0.5 * dim);
-
-      // Dashed inner collar.
-      for (var d = 0; d < 22; d++) {
-        var da = (d / 22) * TAU - rot * 0.2;
-        arc(R * 0.6, da, 0.12, 1, p.mid, (d % 5 === 0 ? 0.48 : 0.2) * dim);
-      }
-
-      // Four cardinal brackets.
-      for (var b = 0; b < 4; b++) {
-        var ba = b * (TAU / 4) + rot * 0.05 - Math.PI / 4;
-        glowArc(R * 0.505, ba, 0.34, 1.4, p.core, 0.34 * dim);
-      }
-
-      // Fine inner tick ring, counter-rotating.
-      for (var m = 0; m < 48; m++) {
-        var ma = (m / 48) * TAU - rot * 0.11;
-        var mr1 = R * 0.45;
-        var mr2 = R * (m % 4 === 0 ? 0.478 : 0.466);
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(ma) * mr1, Math.sin(ma) * mr1);
-        ctx.lineTo(Math.cos(ma) * mr2, Math.sin(ma) * mr2);
-        ctx.strokeStyle = rgba(p.mid, (m % 4 === 0 ? 0.3 : 0.12) * dim);
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-      }
-
-      // Reactive waveform collar while capturing or speaking.
-      if ((mode === S.LISTENING || mode === S.SPEAKING) && lv > 0.008) {
-        var bars = 56;
-        for (var w = 0; w < bars; w++) {
-          var wa = (w / bars) * TAU + rot * 0.04;
-          var wav = 0.3 + 0.7 * Math.abs(Math.sin(w * 2.31 + clock * 7.2));
-          var len = R * (0.012 + lv * 0.085 * wav);
-          var wr = R * 0.392;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(wa) * wr, Math.sin(wa) * wr);
-          ctx.lineTo(Math.cos(wa) * (wr + len), Math.sin(wa) * (wr + len));
-          ctx.strokeStyle = rgba(p.core, 0.16 + lv * 0.62);
-          ctx.lineWidth = 1.3;
-          ctx.stroke();
-        }
-      }
-
-      // Thinking scanner.
-      if (mode === S.THINKING) {
-        glowArc(R * 0.655, rot * 1.9, 1.25, 2.2, p.core, 0.8);
-        glowArc(R * 0.655, rot * 1.9 + Math.PI, 0.55, 1.2, p.mid, 0.5);
-        glowArc(R * 0.34, -rot * 2.4, 0.45, 1.4, p.mid, 0.6);
-      }
-
-      // Core coil ring.
-      for (var c = 0; c < 6; c++) {
-        var ca = (c / 6) * TAU + rot * 0.08;
-        arc(R * 0.3, ca, (TAU / 6) * 0.56, 3.2, p.mid, 0.26 * dim);
-        arc(R * 0.3, ca, (TAU / 6) * 0.4, 0.9, p.core, 0.35 * dim);
-      }
-      arc(R * 0.245, 0, TAU, 1, p.mid, 0.16 * dim);
-
-      // Cardinal reticle marks.
-      for (var k = 0; k < 4; k++) {
-        var ka = k * (TAU / 4) + Math.PI / 4;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(ka) * R * 0.42, Math.sin(ka) * R * 0.42);
-        ctx.lineTo(Math.cos(ka) * R * 0.448, Math.sin(ka) * R * 0.448);
-        ctx.strokeStyle = rgba(p.mid, 0.5 * dim);
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.fillStyle = rgba(p.core, 0.42 * dim);
-        ctx.fillRect(Math.cos(ka) * R * 0.462 - 1, Math.sin(ka) * R * 0.462 - 1, 2, 2);
-      }
-
-      // Hot core.
-      var coreR = R * (0.148 + Math.min(0.05, lv * 0.05) + pulse * 0.007);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      var coreGlow = ctx.createRadialGradient(0, 0, 0, 0, 0, coreR * 3.4);
-      coreGlow.addColorStop(0, rgba(visualTheme.bright, 0.96));
-      coreGlow.addColorStop(0.16, rgba(p.core, 0.9));
-      coreGlow.addColorStop(0.42, rgba(p.mid, 0.34 + lv * 0.12));
-      coreGlow.addColorStop(1, rgba(p.mid, 0));
-      ctx.fillStyle = coreGlow;
-      ctx.beginPath();
-      ctx.arc(0, 0, coreR * 3.4, 0, TAU);
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(0, 0, coreR, 0, TAU);
-      ctx.strokeStyle = rgba(p.bright, 0.9);
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(0, 0, coreR * 0.72, 0, TAU);
-      ctx.strokeStyle = rgba(p.core, 0.55);
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.restore();
-
-      // Slowly rotating triangle inside the core.
-      ctx.beginPath();
-      for (var t = 0; t < 3; t++) {
-        var ta = -Math.PI / 2 + t * (TAU / 3) + rot * 0.14;
-        var tx = Math.cos(ta) * coreR * 1.22;
-        var ty = Math.sin(ta) * coreR * 1.22;
-        if (t === 0) ctx.moveTo(tx, ty);
-        else ctx.lineTo(tx, ty);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = rgba(p.bright, 0.68);
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(0, 0, coreR * 0.26, 0, TAU);
-      ctx.fillStyle = rgba(visualTheme.bright, 0.9);
-      ctx.fill();
-
-      // Energy filaments arcing from the core to the outer rings.
-      if (!reduced) {
-        spawnIn -= dt;
-        if (spawnIn <= 0) {
-          spawnIn = 0.3 + Math.random() * 0.5 - lv * 0.18;
-          if (filaments.length < 8) {
-            filaments.push({
-              angle: Math.random() * TAU,
-              outer: 0.58 + Math.random() * 0.33,
-              bend: (Math.random() - 0.5) * 0.18,
-              width: 0.6 + Math.random() * 1.1,
-              life: 0,
-              max: 0.35 + Math.random() * 0.75,
-              spin: (Math.random() - 0.5) * 0.4
-            });
-          }
-        }
-        for (var f = filaments.length - 1; f >= 0; f--) {
-          var fil = filaments[f];
-          fil.life += dt;
-          if (fil.life >= fil.max) {
-            filaments.splice(f, 1);
-            continue;
-          }
-          var progress = fil.life / fil.max;
-          var fade = Math.sin(Math.PI * progress);
-          var fa = fil.angle + clock * fil.spin;
-          var rr1 = R * 0.31;
-          var rr2 = R * fil.outer;
-          var x1 = Math.cos(fa) * rr1;
-          var y1 = Math.sin(fa) * rr1;
-          var x2 = Math.cos(fa) * rr2;
-          var y2 = Math.sin(fa) * rr2;
-          var bend = fil.bend * R;
-          var mx = (x1 + x2) / 2 + Math.cos(fa + Math.PI / 2) * bend;
-          var my = (y1 + y2) / 2 + Math.sin(fa + Math.PI / 2) * bend;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.quadraticCurveTo(mx, my, x2, y2);
-          ctx.strokeStyle = rgba(p.core, fade * (0.12 + lv * 0.45));
-          ctx.lineWidth = fil.width;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Orbiting dust motes around the rings.
-        for (var pi = 0; pi < particles.length; pi++) {
-          var par = particles[pi];
-          par.angle += par.speed * dt;
-          var pr = par.radius + Math.sin(clock * par.wobble + par.phase) * R * 0.015;
-          var pa = par.angle;
-          var twinkle = 0.22 + 0.5 * Math.abs(Math.sin(clock * 1.4 + par.phase));
-          ctx.beginPath();
-          ctx.arc(Math.cos(pa) * pr, Math.sin(pa) * pr, par.size, 0, TAU);
-          ctx.fillStyle = rgba(p.core, twinkle * (0.2 + lv * 0.4));
-          ctx.fill();
-        }
-      }
-
-      // Discrete calibration labels.
-      ctx.font = Math.max(6, Math.round(R * 0.035)) + 'px ' + 'ui-monospace, Menlo, monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = rgba(p.mid, 0.25 * dim);
-      var tags = ['A1', 'B2', 'C3', 'D4'];
-      for (var q = 0; q < 4; q++) {
-        var qa = q * (TAU / 4) + rot * 0.02 - Math.PI / 2;
-        ctx.fillText(tags[q], Math.cos(qa) * R * 0.56, Math.sin(qa) * R * 0.56);
-      }
-
-      ctx.globalAlpha = 1;
-      ctx.restore();
-    }
-
-    function frame(ts) {
-      if (!last) last = ts;
-      var dt = Math.min(0.05, Math.max(0, (ts - last) / 1000));
-      last = ts;
-      if (!reduced) clock += dt;
-      var target = getLevel(ts) || 0;
-      level += (target - level) * (target > level ? 0.4 : 0.1);
-      draw(dt);
-      raf = requestAnimationFrame(frame);
-    }
-
-    resize();
-    if (typeof ResizeObserver === 'function') {
-      try {
-        var observer = new ResizeObserver(function () { resize(); });
-        observer.observe(canvas);
-      } catch (e) { /* ignore */ }
-    }
-    window.addEventListener('resize', resize, { passive: true });
-    raf = requestAnimationFrame(frame);
-
-    return {
-      setMode: function (next) {
-        mode = next;
-      },
-      setReduced: function (value) {
-        reduced = !!value;
-        seedParticles();
-        last = 0;
-      }
+    // Holds in milliseconds. Each drawing uses whole pixels on the Blender grid.
+    var rest = {};
+    var gestures = {
+      glance: [[110, {x: 1}], [620, {x: 2}], [130, {x: 1}]],
+      up: [[720, {y: -1}]],
+      smile: [[140, {eyes: 'squint'}], [650, {eyes: 'happy'}]],
+      nod: [[140, {y: 1}], [170, {lift: -1, eyes: 'closed'}], [140, {y: 1}]],
+      wink: [[120, {x: 1}], [380, {eyes: 'wink', cheeks: true}], [170, {cheeks: true}]],
+      curious: [[200, {x: 1}], [640, {eyes: 'curious', mouth: 'o'}], [200, {x: 1}]],
+      lookout: [[420, {x: 2, y: -1}], [140, rest], [480, {x: -2, y: -1}]],
+      surprise: [[120, {eyes: 'closed'}], [240, {eyes: 'wide', mouth: 'o', lift: 1}],
+        [330, {eyes: 'wide', mouth: 'o'}], [270, {eyes: 'happy'}]],
+      sparkle: [[130, {eyes: 'closed'}], [220, {eyes: 'stars', spark: 1}],
+        [240, {eyes: 'stars', spark: 2}], [250, {eyes: 'stars'}], [180, {eyes: 'happy'}]],
+      hearts: [[130, {eyes: 'happy'}], [280, {eyes: 'hearts', cheeks: true}],
+        [220, {eyes: 'hearts', lift: 1, cheeks: true}], [380, {eyes: 'hearts', cheeks: true}],
+        [210, {eyes: 'happy'}]],
+      shy: [[220, {y: 1}], [610, {x: 1, y: 1, cheeks: true}], [360, {eyes: 'closed', cheeks: true}]],
+      yawn: [[290, {eyes: 'squint'}], [220, {eyes: 'closed', mouth: 'o'}],
+        [550, {eyes: 'closed', mouth: 'open', lift: 1}], [260, {eyes: 'squint', mouth: 'o'}]],
+      giggle: [[170, {eyes: 'happy', mouth: 'open', lift: 1}], [150, {eyes: 'happy'}],
+        [190, {eyes: 'happy', mouth: 'open', lift: 1}], [350, {eyes: 'happy', cheeks: true}]],
+      focus: [[200, {eyes: 'squint'}], [510, {eyes: 'inward', mouth: 'o'}], [160, {eyes: 'closed'}]],
+      signal: [[190, {ping: 1}], [220, {ping: 2, y: -1}], [270, {ping: 3, y: -1}], [200, {y: -1}]],
+      sweep: [[230, {x: -2}], [130, {x: -1}], [130, rest], [130, {x: 1}], [300, {x: 2}]],
+      ponder: [[240, {x: 1}], [760, {x: 2, y: -1}], [220, {y: -1}]],
+      attentive: [[180, {eyes: 'squint'}], [580, {eyes: 'wide'}]],
+      listen: [[160, {x: 1}], [220, {x: 1, ping: 1}], [230, {x: 1, ping: 2}], [260, {ping: 3}]],
+      emphasis: [[170, {eyes: 'wide', lift: 1}], [300, {eyes: 'wide'}]],
+      chuckle: [[220, {eyes: 'happy', lift: 1}], [300, {eyes: 'happy'}]]
     };
+    var choices = {
+      0: ['glance', 'up', 'smile', 'nod', 'wink', 'curious', 'lookout', 'surprise',
+        'sparkle', 'hearts', 'shy', 'yawn', 'giggle', 'focus', 'signal', 'sweep'],
+      2: ['listen', 'attentive', 'nod', 'glance', 'up'],
+      3: ['sweep', 'ponder', 'lookout', 'signal', 'glance', 'up'],
+      4: ['emphasis', 'glance', 'chuckle', 'nod', 'up']
+    };
+    var bags = {}, last = {}, sequence, nextStep, step, direction;
+    function nextSequence(pose) {
+      // Draw without replacement, including across brief changes of state.
+      var bag = bags[pose];
+      if (!bag || !bag.length) bag = bags[pose] = choices[pose].slice();
+      var index = Math.floor(Math.random() * bag.length);
+      if (bag[index] === last[pose]) index = (index + 1) % bag.length;
+      last[pose] = bag.splice(index, 1)[0];
+      direction = Math.random() < 0.5 ? -1 : 1;
+      return gestures[last[pose]];
+    }
+
+    var shapes = {
+      happy: ['01110','10001','10001'],
+      hearts: ['01010','11111','11111','01110','00100'],
+      stars: ['00100','01110','11111','01110','00100'],
+      wide: ['01110','11011','10001','11011','01110'],
+      squint: ['01110','11111'],
+      closed: ['11111'],
+      o: ['0110','1001','0110'],
+      open: ['111111','111111','011110','001100'],
+      spark: ['010','111','010']
+    };
+    function paint(color) { ctx.fillStyle = 'rgb(' + color.join(',') + ')'; }
+    function stamp(name, x, y) {
+      shapes[name].forEach(function (row, line) {
+        for (var col = 0; col < row.length; col++) {
+          if (row[col] === '1') ctx.fillRect(x + col, y + line, 1, 1);
+        }
+      });
+    }
+
+    function frame(now) {
+      requestAnimationFrame(frame);
+      var level = readLevel(now);
+      if (!ctx || !sprite.naturalWidth || el.body.dataset.view !== 'voice') return;
+
+      // Sprite indices follow the Blender timeline, starting at zero.
+      var pose = online === false ? 7 : state === S.ERROR ? 6 :
+        state === S.LISTENING ? 2 : state === S.SPEAKING || audible ? 4 :
+        state === S.THINKING || state === S.TRANSCRIBING || remoteBusy ? 3 : 0;
+      if (mode !== pose) {
+        mode = pose;
+        entered = now;
+        sequence = null;
+        nextStep = now + 1100 + Math.random() * 1800;
+        nextBlink = now + 1700 + Math.random() * 3400;
+        blinkStart = now - 1000;
+        sampleAt = 0;
+      }
+      var draw = rest, blink = false, dot = -1, meter = 0;
+      if (!prefersReduced && choices[pose]) {
+        if (now >= nextStep) {
+          if (!sequence) {
+            sequence = nextSequence(pose);
+            step = 0;
+          } else if (++step === sequence.length) {
+            sequence = null;
+          }
+          nextStep = now + (sequence ? sequence[step][0] : 1650 + Math.random() * 3300);
+        }
+        if (sequence) draw = sequence[step][1];
+        if (!sequence && now >= nextBlink) {
+          blinkStart = now;
+          doubleBlink = Math.random() < 0.18;
+          nextBlink = now + 2300 + Math.random() * 4200;
+        }
+        var elapsed = now - blinkStart;
+        blink = !sequence && (elapsed < 125 || (doubleBlink && elapsed > 235 && elapsed < 345));
+        if (now >= sampleAt) {
+          volume = Math.min(3, Math.round(level * 5));
+          sampleAt = now + 85;
+        }
+        if (pose === 3) dot = Math.floor((now - entered) / 270) % 3;
+        if (pose === 2 || pose === 4) meter = volume;
+      }
+
+      if (appliedTheme !== visualTheme) {
+        strip = themedFace(sprite, visualTheme);
+        appliedTheme = visualTheme;
+        previous = null;
+      }
+      if (previous && previous.pose === pose && previous.draw === draw && previous.blink === blink &&
+          previous.dot === dot && previous.meter === meter && previous.reduced === prefersReduced) return;
+      previous = {pose: pose, draw: draw, blink: blink, dot: dot, meter: meter, reduced: prefersReduced};
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, 32, 32);
+      if (draw.lift) ctx.translate(0, -draw.lift);
+      ctx.drawImage(strip, pose * 32, 0, 32, 32, 0, 0, 32, 32);
+      if (prefersReduced || pose >= 6) return;
+
+      var ink = pose === 3 ? visualTheme.amber : visualTheme.core;
+      var eyes = blink ? 'closed' : draw.eyes;
+      if (eyes || draw.x || draw.y) {
+        paint(mixColors(visualTheme.bg, visualTheme.core, 0.09));
+        ctx.fillRect(9, 13, 14, 6);
+        for (var side = -1; side <= 1; side += 2) {
+          var x = side < 0 ? 10 : 19;
+          var shape = eyes;
+          if (eyes === 'wink') shape = side === direction ? 'closed' : null;
+          if (eyes === 'curious') shape = side === direction ? 'wide' : 'squint';
+          if (eyes === 'inward') shape = null;
+          paint(ink);
+          if (shape) {
+            stamp(shape, x - 1, shape === 'closed' ? 17 : 16 - Math.floor(shapes[shape].length / 2));
+          } else {
+            var dx = eyes === 'inward' ? -side * 2 : (draw.x || 0) * direction;
+            var top = pose === 3 ? 13 : 14;
+            ctx.drawImage(strip, pose * 32 + x + (pose === 3 ? 1 : 0), top,
+              3, 5, x + dx, 14 + (draw.y || 0), 3, 5);
+          }
+        }
+      }
+      if (draw.cheeks) {
+        paint(mixColors(ink, visualTheme.bright, 0.4));
+        ctx.fillRect(8, 19, 3, 1);
+        ctx.fillRect(21, 19, 3, 1);
+      }
+      if (draw.mouth) {
+        paint(visualTheme.bg);
+        ctx.fillRect(12, 20, 8, 3);
+        paint(ink);
+        stamp(draw.mouth, draw.mouth === 'o' ? 14 : 13, 20);
+      }
+      if (draw.spark) {
+        paint(visualTheme.bright);
+        stamp('spark', 5 - draw.spark, 6 - draw.spark);
+        stamp('spark', 24 + draw.spark, 6 - draw.spark);
+      }
+      if (draw.ping) {
+        paint(draw.ping === 3 ? visualTheme.mid : ink);
+        var spread = draw.ping * 2;
+        for (var sign = -1; sign <= 1; sign += 2) {
+          var start = sign < 0 ? 12 - spread : 19 + spread;
+          ctx.fillRect(start, 2, 1, 3);
+          ctx.fillRect(start - sign, 1, 1, 1);
+          ctx.fillRect(start - sign, 5, 1, 1);
+        }
+      }
+      if (pose === 3) {
+        paint(visualTheme.bg);
+        ctx.fillRect(12, 21, 9, 1);
+        for (var i = 0; i < 3; i++) {
+          paint(i === dot ? ink : mixColors(visualTheme.bg, ink, 0.52));
+          ctx.fillRect(13 + i * 3, i === dot ? 20 : 21, 2, i === dot ? 2 : 1);
+        }
+      } else if (pose === 2) {
+        paint(visualTheme.dim);
+        ctx.fillRect(1, 14, 2, 6);
+        ctx.fillRect(29, 14, 2, 6);
+        paint(ink);
+        ctx.fillRect(1, 17 - meter, 2, 3 + meter);
+        ctx.fillRect(29, 17 - meter, 2, 3 + meter);
+      } else if (pose === 4) {
+        paint(visualTheme.bg);
+        ctx.fillRect(12, 19, 8, 4);
+        paint(ink);
+        ctx.fillRect(14, meter > 1 ? 19 : 21 - meter, 4, meter + 1);
+        if (meter) ctx.fillRect(13, 20, 6, Math.min(2, meter));
+      }
+    }
+    requestAnimationFrame(frame);
   }
 
   /* ------------------------------------------------------------------ */
@@ -2528,12 +2481,11 @@
 
   var reactorCanvas = $('#reactor');
   var dustCanvas = $('#dust');
-  reactor = reactorCanvas ? createReactor(reactorCanvas, readLevel) : null;
+  if (reactorCanvas) startVoiceFace(reactorCanvas);
   var dust = dustCanvas ? createDust(dustCanvas) : null;
 
   function applyReducedMotion(value) {
     prefersReduced = !!value;
-    if (reactor) reactor.setReduced(prefersReduced);
     if (dust) dust.setReduced(prefersReduced);
   }
 
@@ -2554,7 +2506,7 @@
   setAgent(agentName);
   el.body.dataset.state = S.BOOT;
   setState(S.BOOT);
-  addSystem('HOLD THE CORE TO SPEAK');
+  addSystem('HOLD THE MIC TO SPEAK');
   renderPill();
   renderPTT();
   renderControls();
@@ -2562,12 +2514,5 @@
   loadStatus();
   loadTheme();
   window.setInterval(function () { if (document.visibilityState !== 'hidden') loadHistory(); }, 2500);
-
-  // Keep the interface usable after orientation changes.
-  window.addEventListener('orientationchange', function () {
-    window.setTimeout(function () {
-      if (reactor) reactor.setMode(state);
-    }, 250);
-  });
 
 })();

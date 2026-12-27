@@ -14,7 +14,7 @@ import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { ensureDirs, loadConfig, paths, readToken, writeConfig, VERSION } from "./lib/config.mjs";
+import { ensureDirs, omarchyDefaultAgent, loadConfig, paths, readToken, writeConfig, VERSION } from "./lib/config.mjs";
 import { hostname, lanAddresses, publicUrl, urlFor } from "./lib/net.mjs";
 import { tailscaleStatus, disableTailscale } from "./lib/tailscale.mjs";
 import { listenServeSocket } from "./lib/serve-socket.mjs";
@@ -45,6 +45,18 @@ const useHttp = flag("--http") || process.env.JARVIS_HTTP === "1";
 
 ensureDirs();
 const config = loadConfig();
+let agentCache;
+function installedAgents(refresh = false) {
+  if (!refresh && agentCache && Date.now() - agentCache.time < 30000) return agentCache.items;
+  const items = availableAgents().filter(({id}) =>
+    spawnSync("omarchy-default-agent", ["--installed", id], {timeout:1500, stdio:"ignore"}).status === 0);
+  agentCache = {time:Date.now(), items};
+  return items;
+}
+function availableAgents() {
+  return ["codex", "claude", "opencode", "hermes"]
+    .map(agent => agentStatus({agent})).filter(agent => agent.ready);
+}
 const personality = createPersonality(config);
 const lessons = createLessons();
 const attachments = createAttachments(paths.tmp);
@@ -210,7 +222,7 @@ async function statusPayload() {
     tunnel,
     tailscale,
     tailscaleUrl: tailscale.url ? `${tailscale.url}/?k=${encodeURIComponent(token)}` : "",
-    agent: { ...agent, access: (agent.id === "codex" ? config.codexFullAccess : config.agentFullAccess) ? "Full access" : "Agent defaults", model: (config.agentModels && config.agentModels[agent.id]) || "", modelSelectable: modelSelectable(agent.id) },
+    agent: { ...agent, choices: installedAgents(), defaultId: omarchyDefaultAgent(), pinned: !!config.agent, access: (agent.id === "codex" ? config.codexFullAccess : config.agentFullAccess) ? "Full access" : "Agent defaults", model: (config.agentModels && config.agentModels[agent.id]) || "", modelSelectable: modelSelectable(agent.id) },
     chatBusy,
     taskStatus: currentTaskStatus(),
     stt: sttStatus(config),
@@ -303,6 +315,23 @@ async function handleApi(req, res, pathname, params) {
       return sendJson(res, 200, {items: lessons.list()});
     }
     return sendJson(res, 400, {error:"Unknown action."});
+  }
+
+  if (pathname === "/api/agent/default" && req.method === "POST") {
+    let id;
+    try { id = JSON.parse((await readBody(req, 512)).toString()).id; }
+    catch { return sendJson(res, 400, {error:"Invalid agent request."}); }
+    if (chatBusy) return sendJson(res, 409, {error:"Wait for the reply to finish."});
+    if (!installedAgents(true).some(agent => agent.id === id))
+      return sendJson(res, 400, {error:"Unavailable agent."});
+    const result = spawnSync("omarchy-default-agent", ["--select", id], {timeout:3000, stdio:"ignore"});
+    if (result.status !== 0 || omarchyDefaultAgent() !== id)
+      return sendJson(res, 503, {error:"Could not change Omarchy default."});
+    if (config.agent) {
+      writeConfig({...config, agent:""});
+      config.agent = "";
+    }
+    return sendJson(res, 200, {agent:agentStatus(config)});
   }
 
   // Model ids only; nothing here exposes credentials or provider keys.
