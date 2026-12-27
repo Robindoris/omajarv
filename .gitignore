@@ -17,3 +17,11 @@ history.json
 *.log
 node_modules/
 Omajarv-work/
+
+# Private Jarvis runtime data
+personality.json
+lessons.json
+tunnel-ingress.json
+tunnel-url
+/attachments/
+/workspace/
